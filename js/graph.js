@@ -556,7 +556,11 @@
         if (CD.isMobileViewport()) scheduleRedraw(true);
         stageEl.classList.remove("recentering");
         if (!embedded && state.view === "graph") {
-          history.replaceState(null, "", `#view=graph&item=${encodeURIComponent(target.name)}`);
+          const nextHash = `#view=graph&item=${encodeURIComponent(target.name)}`;
+          if (location.hash !== nextHash) {
+            if (!ropts.fromHistory) history.pushState(null, "", nextHash);
+            else history.replaceState(null, "", nextHash);
+          }
           if (CD.updatePageTitle) CD.updatePageTitle();
         }
       };

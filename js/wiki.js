@@ -1369,13 +1369,15 @@
           : "#item=";
       const nextHash = `${prefix}${encodeURIComponent(data.name)}`;
       if (location.hash !== nextHash) {
-        if (CD.isMobileViewport() && !opts.fromHistory) {
+        if (!opts.fromHistory) {
           history.pushState(null, "", nextHash);
         } else {
           history.replaceState(null, "", nextHash);
         }
       }
     }
+
+    if (el.wikiView) el.wikiView.classList.remove("search-mode");
 
     el.workspace.classList.remove("mobile-home");
     el.wikiView.classList.remove("mobile-home-active");
@@ -5162,12 +5164,25 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
         state.query = el.searchInput.value;
-        if (state.view !== "wiki") CD.setView("wiki");
-        if (state.query.trim()) {
+        const trimmed = state.query.trim();
+        if (state.view !== "wiki") CD.setView("wiki", { skipHash: true });
+        if (trimmed) {
           enterMobileListMode();
           state.desktopBrowseOpen = true;
           state.desktopBrowsePinned = true;
           syncDesktopFocus();
+          if (el.wikiView) el.wikiView.classList.add("search-mode");
+          const nextHash = `#search=${encodeURIComponent(trimmed)}`;
+          if (location.hash.startsWith("#search=")) {
+            history.replaceState(null, "", nextHash);
+          } else {
+            history.pushState(null, "", nextHash);
+          }
+        } else {
+          if (el.wikiView) el.wikiView.classList.remove("search-mode");
+          if (location.hash.startsWith("#search=")) {
+            history.replaceState(null, "", location.pathname + location.search);
+          }
         }
         applyFilters();
       }, 60);
@@ -5176,6 +5191,10 @@
     el.clearSearchBtn.addEventListener("click", () => {
       el.searchInput.value = "";
       state.query = "";
+      if (el.wikiView) el.wikiView.classList.remove("search-mode");
+      if (location.hash.startsWith("#search=")) {
+        history.pushState(null, "", location.pathname + location.search);
+      }
       applyFilters();
       el.searchInput.focus();
     });
@@ -5412,7 +5431,8 @@
       }
       const homeCatBtn = e.target.closest("[data-home-cat]");
       if (homeCatBtn) {
-        state.cat = homeCatBtn.dataset.homeCat || "all";
+        const nextCat = homeCatBtn.dataset.homeCat || "all";
+        state.cat = nextCat;
         resetSubStateForCatChange(state.cat);
         state.clsFilter = "all";
         state.query = "";
@@ -5422,6 +5442,9 @@
         state.desktopBrowseOpen = true;
         state.desktopBrowsePinned = true;
         syncDesktopFocus();
+        if (el.wikiView) el.wikiView.classList.add("search-mode");
+        const nextHash = `#cat=${encodeURIComponent(nextCat)}`;
+        if (location.hash !== nextHash) history.pushState(null, "", nextHash);
         applyFilters();
         return;
       }

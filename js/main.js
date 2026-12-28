@@ -98,7 +98,9 @@
 
     if (view === "grid") {
       if (ensureProgressionGridBuilt) ensureProgressionGridBuilt();
-      if (!opts.skipHash) history.replaceState(null, "", "#view=grid");
+      if (!opts.skipHash && !opts.fromHistory && location.hash !== "#view=grid") {
+        history.pushState(null, "", "#view=grid");
+      }
     } else if (view === "graph") {
       const targetName =
         opts.itemName ||
@@ -106,35 +108,36 @@
         (fullGraph && fullGraph.focus) ||
         DEFAULT_GRAPH_ITEM;
       if (fullGraph) {
-        fullGraph.recenter(targetName, { force: true, skipAnim: true });
+        fullGraph.recenter(targetName, { force: true, skipAnim: true, fromHistory: opts.fromHistory });
       }
-      if (!opts.skipHash) {
+      if (!opts.skipHash && !opts.fromHistory) {
         const focusName = (fullGraph && fullGraph.focus) || targetName;
-        history.replaceState(null, "", `#view=graph&item=${encodeURIComponent(focusName)}`);
+        const nextHash = `#view=graph&item=${encodeURIComponent(focusName)}`;
+        if (location.hash !== nextHash) history.pushState(null, "", nextHash);
       }
-    } else if (!opts.skipHash) {
+    } else if (!opts.skipHash && !opts.fromHistory) {
       if (state.selected) {
-        if (state.selected.kind === "ref") {
-          history.replaceState(null, "", `#ref=${state.selected.data.id || "modifiers"}`);
-        } else {
-          const pfx =
-            state.selected.kind === "boss"
-              ? "#boss="
-              : state.selected.kind === "npc"
-              ? "#npc="
-              : state.selected.kind === "event"
-              ? "#event="
-              : state.selected.kind === "buff"
-              ? "#buff="
-              : state.selected.kind === "biome"
-              ? "#biome="
-              : state.selected.kind === "enemy"
-              ? "#enemy="
-              : "#item=";
-          history.replaceState(null, "", `${pfx}${encodeURIComponent(state.selected.data.name)}`);
-        }
-      } else {
-        history.replaceState(null, "", location.pathname + location.search);
+        const nextHash =
+          state.selected.kind === "ref"
+            ? `#ref=${state.selected.data.id || "modifiers"}`
+            : `${
+                state.selected.kind === "boss"
+                  ? "#boss="
+                  : state.selected.kind === "npc"
+                  ? "#npc="
+                  : state.selected.kind === "event"
+                  ? "#event="
+                  : state.selected.kind === "buff"
+                  ? "#buff="
+                  : state.selected.kind === "biome"
+                  ? "#biome="
+                  : state.selected.kind === "enemy"
+                  ? "#enemy="
+                  : "#item="
+              }${encodeURIComponent(state.selected.data.name)}`;
+        if (location.hash !== nextHash) history.pushState(null, "", nextHash);
+      } else if (location.hash) {
+        history.pushState(null, "", location.pathname + location.search);
       }
     }
     updatePageTitle();
@@ -155,15 +158,46 @@
   function initFromHash(fromHistory = false) {
     const h = location.hash || "";
     if (h.startsWith("#view=grid")) {
-      setView("grid", { skipHash: true });
+      setView("grid", { skipHash: true, fromHistory });
       return;
     }
     if (h.startsWith("#view=graph")) {
       const m = h.match(/item=([^&]+)/);
-      setView("graph", { itemName: m ? safeDecode(m[1]) : DEFAULT_GRAPH_ITEM, skipHash: true });
+      setView("graph", { itemName: m ? safeDecode(m[1]) : DEFAULT_GRAPH_ITEM, skipHash: true, fromHistory });
       return;
     }
-    setView("wiki", { skipHash: true });
+    setView("wiki", { skipHash: true, fromHistory });
+    if (h.startsWith("#search=")) {
+      const q = safeDecode(h.slice("#search=".length));
+      state.selected = null;
+      state.query = q;
+      if (el.searchInput) el.searchInput.value = q;
+      if (el.wikiView) el.wikiView.classList.add("search-mode");
+      if (el.workspace) {
+        el.workspace.classList.remove("mobile-home", "mobile-detail");
+        el.wikiView.classList.remove("mobile-home-active", "mobile-detail-active");
+      }
+      if (applyFilters) applyFilters();
+      updatePageTitle();
+      return;
+    }
+    if (h.startsWith("#cat=")) {
+      const cat = safeDecode(h.slice("#cat=".length)) || "all";
+      state.selected = null;
+      state.cat = cat;
+      state.query = "";
+      if (el.searchInput) el.searchInput.value = "";
+      if (initFilterPills) initFilterPills();
+      if (el.wikiView) el.wikiView.classList.add("search-mode");
+      if (el.workspace) {
+        el.workspace.classList.remove("mobile-home", "mobile-detail");
+        el.wikiView.classList.remove("mobile-home-active", "mobile-detail-active");
+      }
+      if (applyFilters) applyFilters();
+      updatePageTitle();
+      return;
+    }
+    if (el.wikiView) el.wikiView.classList.remove("search-mode");
     if (h.startsWith("#ref=modifiers")) {
       const mp = h.match(/pool=([^&]+)/);
       const mq = h.match(/q=([^&]+)/);
@@ -554,6 +588,7 @@
     });
 
     window.addEventListener("hashchange", () => initFromHash(true));
+    window.addEventListener("popstate", () => initFromHash(true));
   }
 
   // Bootstrap
