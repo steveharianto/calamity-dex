@@ -749,3 +749,143 @@ a:hover {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ============================================================
+   Subtle Motion System — Views, Popups, Drawers & Interactions
+   ============================================================ */
+@keyframes cdFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cdFadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cdScalePop {
+  from { opacity: 0; transform: translateY(8px) scale(0.975); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes cdSlideInRight {
+  from { opacity: 0; transform: translateX(18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes cdSlideUpSheet {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* View & Page Transitions */
+.view-shell:not(.hidden) {
+  animation: cdFadeUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.detail-body > * {
+  animation: cdFadeUp 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#wikiView.search-mode .filter-bar,
+#wikiView.search-mode .list-meta,
+#wikiView.search-mode .item-list {
+  animation: cdFadeUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Modals, Spotlight & Drawers */
+.spot-backdrop:not(.hidden),
+.modal-backdrop:not(.hidden),
+.drawer-backdrop:not(.hidden) {
+  animation: cdFadeIn 0.16s ease-out;
+}
+
+.spot-backdrop:not(.hidden) .spot-shell,
+.modal-backdrop:not(.hidden) .modal-card,
+.modal-backdrop:not(.hidden) .demo-modal-card {
+  animation: cdScalePop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.drawer:not(.hidden),
+.pg-drawer:not(.hidden) {
+  animation: cdSlideInRight 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.t-tooltip:not(.hidden) {
+  animation: cdFadeIn 0.1s ease-out;
+}
+
+/* Tactile Press & Hover Polish */
+.t-btn,
+.mode-tab,
+.cat-pill,
+.sub-pill,
+.seg-btn,
+.item-row,
+.quick-item,
+.home-dir-card,
+.home-guide-card,
+.op-chip {
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    transform 0.12s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.14s ease;
+}
+
+.t-btn:active:not(:disabled),
+.mode-tab:active,
+.cat-pill:active,
+.sub-pill:active,
+.seg-btn:active,
+.op-chip:active {
+  transform: scale(0.96);
+}
+
+.item-row:active,
+.quick-item:active,
+.home-dir-card:active,
+.home-guide-card:active {
+  transform: scale(0.985);
+}
+
+@media (max-width: 859px) {
+  .drawer:not(.hidden),
+  .modal-backdrop:not(.hidden) .modal-card {
+    animation: cdSlideUpSheet 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-shell:not(.hidden),
+  .detail-body > *,
+  #wikiView.search-mode .filter-bar,
+  #wikiView.search-mode .list-meta,
+  #wikiView.search-mode .item-list,
+  .spot-backdrop:not(.hidden),
+  .modal-backdrop:not(.hidden),
+  .drawer-backdrop:not(.hidden),
+  .spot-backdrop:not(.hidden) .spot-shell,
+  .modal-backdrop:not(.hidden) .modal-card,
+  .modal-backdrop:not(.hidden) .demo-modal-card,
+  .drawer:not(.hidden),
+  .pg-drawer:not(.hidden),
+  .t-tooltip:not(.hidden) {
+    animation: none !important;
+  }
+
+  .t-btn,
+  .mode-tab,
+  .cat-pill,
+  .sub-pill,
+  .seg-btn,
+  .item-row,
+  .quick-item,
+  .home-dir-card,
+  .home-guide-card,
+  .op-chip {
+    transition: none !important;
+  }
+}
