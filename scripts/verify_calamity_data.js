@@ -835,6 +835,27 @@ async function main() {
   if (bg) {
     if ((bg.guides || []).length < 30) err("chunks", `bossGuides.guides too small: ${(bg.guides || []).length}`);
   }
+  // Phase 5 media & demo assertions
+  const bannerEnemies = (data.enemies || []).filter((e) => e.imgSrc === "v" && /_Banner\.png$/i.test(e.img || ""));
+  if (bannerEnemies.length > 0) {
+    err("media", `${bannerEnemies.length} Vanilla enemies still use *_Banner.png: ${bannerEnemies.slice(0, 5).map((e) => e.name).join(", ")}`);
+  }
+  const badVanBuffIcons = new Set(["Torch.png", "Stinger.png", "Ale.png", "Betsy's_Wrath.png", "Adhesive_Bandage.png", "Armor_Polish.png"]);
+  const badBuffs = (data.buffs || []).filter((b) => b.imgSrc === "v" && badVanBuffIcons.has(b.img));
+  if (badBuffs.length > 0) {
+    err("media", `${badBuffs.length} Vanilla buffs still use item sprites: ${badBuffs.map((b) => `${b.name}(${b.img})`).join(", ")}`);
+  }
+  const totalDemos = data.items.filter((i) => i.demo).length;
+  if (totalDemos < 1180) {
+    err("demos", `Expected >= 1180 matched item demos, found ${totalDemos}`);
+  }
+  for (const dn of ["Dazzling Stabber Staff", "The Omnigun", "Prideful Hunter's Planar Ripper", "Stygian Shield", "The Pointer", "Odd Mushroom"]) {
+    if (!byName.get(dn)?.demo) err("demos", `Expected demo GIF on "${dn}"`);
+  }
+  const armorDemos = Object.values(data.armorSets || {}).filter((a) => a.demo).length;
+  if (armorDemos < 10) {
+    err("demos", `Expected >= 10 armorSet demos, found ${armorDemos}`);
+  }
   for (const ev of data.events || []) {
     for (const s of ev.summonItems || []) {
       if (!byName.has(s)) err("xref", `event "${ev.name}" summonItem not found: "${s}"`);
