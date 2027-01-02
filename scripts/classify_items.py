@@ -342,13 +342,12 @@ GRAB_BAGS: frozenset[str] = frozenset({
     "Sulphuric Treasure",
     "Starter Bag",
     "Stuffed Fish",
-    "Abandoned Crate",
+    "Glimmering Gemfish",
+    "Gorecodile",
     "Present",
     "Party Present",
     "Pigronata",
     "Fish of Flight",
-    "Glimmering Gemfish",
-    "Gorecodile",
 })
 
 KEYS_EXACT: frozenset[str] = frozenset({
@@ -1252,8 +1251,8 @@ def classify_items(
         elif name in EVENT_SUMMONS_EXACT:
             new_cat, new_sub = "summons", "evn"
 
-        # Step 11: Lore & Schematics (59)
-        elif it.get("lore") or wp in ("Lore_items", "Schematics") or re.match(r"^(Encrypted )?Schematic", name, re.I):
+        # Step 11: Lore, Draedon's Logs & Schematics (64)
+        elif it.get("lore") or wp in ("Lore_items", "Schematics", "Draedon's_Logs") or re.match(r"^(Encrypted )?Schematic", name, re.I):
             new_cat, new_sub = "world", "lor"
 
         # Step 12: Boss Treasure Bags, Fishing Crates & Grab Bags (94)
@@ -1367,6 +1366,7 @@ def classify_items(
                 "Chillet", "Chillet Ignis", "Trusty Chillet", "Trusty Chillet Ignis",
                 "Painted Horse Saddle", "Majestic Horse Saddle", "Wandering Horse Saddle",
                 "Hexxed Branch", "Benny", "Golf Cart Keys",
+                "Toy Tank", "Suspicious Looking Jelly Bean", "Folly Feed",
             ) or re.search(r"\b(saddle|skates|mount)\b", low):
                 new_cat, new_sub = "summons", "mnt"
             else:
@@ -1391,7 +1391,7 @@ def classify_items(
                 "Heron Rod", "Navy Fishing Rod", "Rift Reeler", "The Devourer of Cods",
                 "Trusty Old Rod", "Verstaltite Fishing Rod", "Wulfrum Fishing Rod",
                 "Sludge Sploosher", "Feral Double Rod", "Polaris Parrotfish",
-                "Sparkling Empress",
+                "Sparkling Empress", "Slurper Pole",
             ):
                 new_cat, new_sub = "tools", "tfh"
             elif re.search(r"\b(mirror|cell phone|shellphone|conch|rod of discord|rod of harmony|normality relocator|portal gun|phasic warp ejector)\b", low):
@@ -1405,7 +1405,7 @@ def classify_items(
 
         # Step 22: Vanity (898)
         elif orig_cat == "vanity" or name in ("Chippy's Cloak (Inactive)", "Heroicis' Wings (Inactive)"):
-            if name in VANILLA_BOSS_MASKS:
+            if name in VANILLA_BOSS_MASKS or wp == "Masks":
                 new_cat, new_sub = "vanity", "msk"
             elif RE_DEV_VANITY.search(name) or it.get("dedicated"):
                 new_cat, new_sub = "vanity", "dev"

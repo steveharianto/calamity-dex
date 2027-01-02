@@ -232,7 +232,7 @@ CALAMITY_BOSSES: list[dict] = [
         "bag": "Treasure Bag (The Slime God)",
         "relic": "Slime God Relic",
         "trophy": "Slime God Trophy",
-        "mask": ["Slime God Mask (Corruption)", "Slime God Mask (Crimson)"],
+        "mask": "Slime God Mask",
         "loreItem": "The Slime God (Lore)",
         "enrage": "None",
         "resistances": [],
@@ -247,7 +247,7 @@ CALAMITY_BOSSES: list[dict] = [
         "drops": [
             "Overloaded Blaster", "Abyssal Tome", "Eldritch Tome", "Blighted Slime Staff",
             "Mana Polarizer", "Electrolyte Gel Pack", "Purified Gel", "Gel",
-            "Healing Potion", "Slime God Mask (Corruption)", "Slime God Mask (Crimson)",
+            "Healing Potion", "Slime God Mask",
             "Slime God Trophy", "The Slime God (Lore)", "Slime God Relic", "Thank You",
         ],
     },
