@@ -41,6 +41,10 @@
     { id: "calamity-modes", short: "Rage & Adrenaline", icon: "⚡", color: "var(--cal, #ef4444)" },
     { id: "rogue-stealth", short: "Rogue & Stealth", icon: "🗡", color: "var(--c-rogue, #f472b6)" },
     { id: "arsenal-abyss", short: "Labs, Abyss & Upgrades", icon: "⬡", color: "var(--r-12, #00ffc8)" },
+    { id: "vanilla-changes", short: "Vanilla Changes", icon: "⚖", color: "var(--gold)" },
+    { id: "combat-mechanics", short: "Combat & Cooldowns", icon: "🛡", color: "var(--cal, #ef4444)" },
+    { id: "wiki-encyclopedia", short: "Config, Seeds & OST", icon: "♪", color: "var(--accent)" },
+    { id: "lore-archive", short: "Lore & Messages", icon: "📜", color: "var(--r-14, #a78bfa)" },
   ];
 
   const GUIDE_META = {
@@ -931,10 +935,27 @@
       </div>
     `;
 
+    // Phase 6: Dynamic Blood Orb Recipes & Calamity Potions catalog
+    const bloodOrbItems = ITEMS.filter((it) => (it.rec || []).some((r) => (r.ings || []).some(([n]) => n === "Blood Orb")))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const calPotions = ITEMS.filter((it) => it.mod === "calamity" && it.cat === "consumables" && ["cbf", "ubf", "hel", "flk"].includes(it.sub))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const bloodOrbTableHtml = `
+      <div class="section">
+        <div class="section-head"><span class="section-title">Blood Orb Brewable Potions (${bloodOrbItems.length})</span></div>
+        <div class="card"><div class="chip-wrap">${bloodOrbItems.map((it) => `<button type="button" class="chip" data-open="${esc(it.name)}">${esc(it.name)}</button>`).join("")}</div></div>
+      </div>
+      <div class="section">
+        <div class="section-head"><span class="section-title">Calamity Exclusive Potions &amp; Flasks (${calPotions.length})</span></div>
+        <div class="card"><div class="chip-wrap">${calPotions.map((it) => `<button type="button" class="chip" data-open="${esc(it.name)}">${esc(it.name)}</button>`).join("")}</div></div>
+      </div>
+    `;
+
     el.detailBody.innerHTML =
       renderRefSwitcherHtml("alchemy") +
       heroHtml +
       bloodOrbHtml +
+      bloodOrbTableHtml +
       flasksHtml +
       alcoholsHtml +
       candlesHtml +
@@ -2001,6 +2022,236 @@
     else if (guideId === "calamity-modes") renderCalamityModesGuide(opts);
     else if (guideId === "rogue-stealth") renderRogueStealthGuide(opts);
     else if (guideId === "arsenal-abyss") renderArsenalAbyssGuide(opts);
+    else if (guideId === "vanilla-changes") renderLazyVanillaChangesGuide(opts);
+    else if (guideId === "combat-mechanics") renderLazyCombatMechanicsGuide(opts);
+    else if (guideId === "wiki-encyclopedia") renderLazyWikiEncyclopediaGuide(opts);
+    else if (guideId === "lore-archive") renderLazyLoreArchiveGuide(opts);
+  }
+
+  /* =====================================================================
+   * 9. LAZY-LOADED CHUNK REFERENCE GUIDES (Phase 4 & 6)
+   * ===================================================================== */
+  function _renderLazyShell(guideId, title, icon, sub, tabs) {
+    el.detailBody.innerHTML =
+      renderRefSwitcherHtml(guideId) +
+      `<div class="hero"><div class="hero-sprite"><span style="font-size:24px;">${icon}</span></div>` +
+      `<div class="hero-info"><div class="hero-title-row"><h1 class="hero-name">${esc(title)}</h1><span class="mod-pill cal">Lazy Chunk</span></div>` +
+      `<div class="hero-sub">${esc(sub)}</div></div></div>` +
+      `<div class="card" id="lazyGuideControls" style="margin-bottom:12px;">` +
+      `<div class="filter-row" style="margin-bottom:8px;">${tabs.map((t, i) => `<button type="button" class="pill${i === 0 ? " active" : ""}" data-lazytab="${esc(t.id)}">${esc(t.label)}</button>`).join("")}</div>` +
+      `<input type="search" id="lazyGuideFilter" class="inline-filter" placeholder="Filter entries..." aria-label="Filter entries" style="width:100%;max-width:360px;">` +
+      `</div><div id="lazyGuideBody"><div class="card"><div class="empty-note">Loading data chunk…</div></div></div>`;
+    el.detailBody.scrollTop = 0;
+  }
+
+  function _bindLazyTabs(tabs, renderTab) {
+    let activeTab = tabs[0].id;
+    let q = "";
+    const draw = () => {
+      const body = document.getElementById("lazyGuideBody");
+      if (!body) return;
+      body.innerHTML = renderTab(activeTab, q.trim().toLowerCase());
+    };
+    const controls = document.getElementById("lazyGuideControls");
+    if (controls) {
+      controls.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-lazytab]");
+        if (!b) return;
+        activeTab = b.dataset.lazytab;
+        for (const x of controls.querySelectorAll("[data-lazytab]")) x.classList.toggle("active", x === b);
+        draw();
+      });
+    }
+    const fi = document.getElementById("lazyGuideFilter");
+    if (fi) {
+      fi.addEventListener("input", (e) => {
+        q = e.target.value || "";
+        draw();
+      });
+    }
+    draw();
+  }
+
+  function _simpleTable(rows, headers) {
+    if (!rows.length) return `<div class="card"><div class="empty-note">No matching entries.</div></div>`;
+    return `<div class="card"><table class="data-table"><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>` +
+      rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("") +
+      `</tbody></table></div>`;
+  }
+
+  function renderLazyVanillaChangesGuide() {
+    const tabs = [
+      { id: "weapons", label: "Weapons (316)" },
+      { id: "tools", label: "Tools (93)" },
+      { id: "drops", label: "Drops (71)" },
+      { id: "armor", label: "Armor & Wings" },
+      { id: "buffs", label: "Buffs (15)" },
+      { id: "shimmer", label: "Shimmer Exceptions (102)" },
+      { id: "dr", label: "Enemy DR (84)" },
+    ];
+    _renderLazyShell("vanilla-changes", "Vanilla Changes & Rebalances", "⚖", "Complete Calamity v2.2.4 tables parsed from official Vanilla changes pages", tabs);
+    CD.loadChunk("vanilla-changes", "vanillaChanges").then((vc) => {
+      if (!vc || !document.getElementById("lazyGuideBody")) return;
+      _bindLazyTabs(tabs, (tab, q) => {
+        const hit = (s) => !q || String(s || "").toLowerCase().includes(q);
+        if (tab === "weapons") {
+          const rows = (vc.weaponBalance || []).filter((x) => hit(x.item) || hit((x.changes || []).join(" ")))
+            .map((x) => [esc(x.item), esc((x.changes || []).join(" · "))]);
+          return _simpleTable(rows, ["Weapon / Ammo", "Calamity Changes"]);
+        }
+        if (tab === "tools") {
+          const rows = (vc.toolBalance || []).filter((x) => hit(x.item) || hit((x.changes || []).join(" ")))
+            .map((x) => [esc(x.item), esc((x.changes || []).join(" · "))]);
+          return _simpleTable(rows, ["Tool", "Calamity Changes"]);
+        }
+        if (tab === "drops") {
+          const rows = (vc.dropChanges || []).filter((x) => hit(x.item) || hit(x.changes))
+            .map((x) => [esc(x.item), esc(x.changes)]);
+          return _simpleTable(rows, ["Item", "Updated Drop"]);
+        }
+        if (tab === "armor") {
+          const rows = [
+            ...(vc.armorChanges?.sets || []).map((x) => [esc(x.set), "Armor Set", esc(x.changes)]),
+            ...(vc.wingChanges || []).map((x) => [esc(x.item), "Wing", esc(x.changes)]),
+          ].filter((r) => hit(r[0]) || hit(r[2]));
+          return _simpleTable(rows, ["Name", "Type", "Calamity Changes"]);
+        }
+        if (tab === "buffs") {
+          const rows = (vc.buffChanges || []).filter((x) => hit(x.buff) || hit(x.changes))
+            .map((x) => [esc(x.buff), esc(x.changes)]);
+          return _simpleTable(rows, ["Buff", "Calamity Changes"]);
+        }
+        if (tab === "shimmer") {
+          const list = (vc.shimmerExceptions || []).filter((n) => hit(n));
+          return `<div class="card"><div class="chip-wrap">${list.map((n) => `<span class="chip">${esc(n)}</span>`).join("")}</div></div>`;
+        }
+        const rows = Object.entries(vc.enemyDr || {}).filter(([k, v]) => hit(k) || hit(v))
+          .map(([k, v]) => [esc(k), esc(v)]);
+        return _simpleTable(rows, ["Vanilla NPC", "Calamity DR"]);
+      });
+    });
+  }
+
+  function renderLazyCombatMechanicsGuide() {
+    const tabs = [
+      { id: "cooldowns", label: "Cooldown Rack (64)" },
+      { id: "lifesteal", label: "Lifesteal (36)" },
+      { id: "dodge", label: "Dodge & Death Prev" },
+      { id: "pierce", label: "Pierce & Aggro" },
+      { id: "rarity", label: "Rarity & HUD" },
+      { id: "imm", label: "Item Immunities (70)" },
+    ];
+    _renderLazyShell("combat-mechanics", "Combat Sub-Mechanics & Cooldown Rack", "🛡", "Cooldown Rack, Dodge, Death Prevention, Lifesteal, Pierce Resist, i-Frames, Aggro, Rarity & HUD", tabs);
+    CD.loadChunk("combat-mechanics", "combatMechanics").then((cm) => {
+      if (!cm || !document.getElementById("lazyGuideBody")) return;
+      _bindLazyTabs(tabs, (tab, q) => {
+        const hit = (s) => !q || String(s || "").toLowerCase().includes(q);
+        if (tab === "cooldowns") {
+          const rows = (cm.cooldownRack || []).filter((x) => hit(x.name) || hit(x.group) || hit(x.detail))
+            .map((x) => [esc(x.group), esc(x.name), esc(x.detail)]);
+          return _simpleTable(rows, ["Category", "Cooldown", "Details"]);
+        }
+        if (tab === "lifesteal") {
+          const rules = (cm.lifesteal?.rules || []).map((r) => `<li>${esc(r)}</li>`).join("");
+          const rows = (cm.lifesteal?.items || []).filter((x) => hit(x.item) || hit(x.desc)).map((x) => [esc(x.item), esc(x.desc)]);
+          return (rules ? `<div class="card" style="margin-bottom:10px;"><ul class="spawn-list">${rules}</ul></div>` : "") + _simpleTable(rows, ["Item", "Lifesteal"]);
+        }
+        if (tab === "dodge") {
+          const dRows = (cm.dodge?.sources || []).filter((x) => hit(x.name) || hit(x.detail)).map((x) => [esc(x.name), "Dodge", esc(x.detail)]);
+          const dpRows = (cm.deathPrevention?.sources || []).filter((x) => hit(x.name) || hit(x.detail)).map((x) => [esc(x.name), "Death Prev", esc(x.detail)]);
+          const prio = (cm.deathPrevention?.priority || []).map(esc).join(" → ");
+          return `<div class="card" style="margin-bottom:10px;"><strong>Death Prevention Priority:</strong> ${prio}</div>` + _simpleTable([...dpRows, ...dRows], ["Source", "Type", "Details"]);
+        }
+        if (tab === "pierce") {
+          const pRows = (cm.pierceResistance?.rows || []).filter((x) => hit(x.name) || hit(x.detail)).map((x) => [esc(x.name), "Pierce Resist", esc(x.detail)]);
+          const aRows = (cm.aggro?.items || []).filter((x) => hit(x.name) || hit(x.detail)).map((x) => [esc(x.name), "Aggro", esc(x.detail)]);
+          return _simpleTable([...pRows, ...aRows], ["Entity / Item", "System", "Details"]);
+        }
+        if (tab === "rarity") {
+          const rRows = (cm.rarityTable || []).filter((x) => hit(x.name) || hit(x.detail)).map((x) => [esc(x.group), esc(x.name), esc(x.detail)]);
+          return _simpleTable(rRows, ["Section", "Tier / Item", "Details"]);
+        }
+        const iRows = (cm.debuffDetails?.itemImmunities || []).filter((x) => hit(x.item) || hit(x.debuff)).map((x) => [esc(x.item), esc(x.debuff)]);
+        return _simpleTable(iRows, ["Item", "Grants Immunity To"]);
+      });
+    });
+  }
+
+  function renderLazyWikiEncyclopediaGuide() {
+    const tabs = [
+      { id: "config", label: "Config (77)" },
+      { id: "music", label: "OST Music (132)" },
+      { id: "controls", label: "Controls (18)" },
+      { id: "seeds", label: "Secret Seeds" },
+      { id: "worldgen", label: "World Gen (27)" },
+      { id: "dedicated", label: "Dedicated (184)" },
+      { id: "mods", label: "Add-ons (19)" },
+      { id: "modcalls", label: "Mod Calls (90)" },
+    ];
+    _renderLazyShell("wiki-encyclopedia", "Config, Secret Seeds, Music OST & Encyclopedia", "♪", "Configuration options, FTW/GFB seeds, full soundtrack, keybinds, world generation, Dedicated content & mods", tabs);
+    CD.loadChunk("wiki-encyclopedia", "wikiEncyclopedia").then((we) => {
+      if (!we || !document.getElementById("lazyGuideBody")) return;
+      _bindLazyTabs(tabs, (tab, q) => {
+        const hit = (s) => !q || String(s || "").toLowerCase().includes(q);
+        if (tab === "config") {
+          const rows = (we.configOptions || []).filter((x) => hit(x.name) || hit(x.section) || hit(x.desc)).map((x) => [esc(x.section), esc(x.name), esc(x.desc)]);
+          return _simpleTable(rows, ["Section", "Option", "Details"]);
+        }
+        if (tab === "music") {
+          const rows = (we.music || []).filter((x) => hit(x.track) || hit(x.section) || hit(x.desc) || hit(x.pack)).map((x) => [esc(x.pack), esc(x.section), x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.track)}</a>` : esc(x.track), esc(x.desc)]);
+          return _simpleTable(rows, ["Mod", "Tier", "Track", "Plays In / Notes"]);
+        }
+        if (tab === "controls") {
+          const rows = (we.gameControls || []).filter((x) => hit(x.control) || hit(x.desc)).map((x) => [esc(x.control), esc(x.defaultKey), esc(x.desc)]);
+          return _simpleTable(rows, ["Control", "Default Key", "Description"]);
+        }
+        if (tab === "seeds") {
+          const fmt = (label, secs) => (secs || []).map((s) => ({ s: `${label} · ${s.section}`, p: (s.points || []).join(" · ") }))
+            .filter((x) => hit(x.s) || hit(x.p)).map((x) => [esc(x.s), esc(x.p)]);
+          return _simpleTable([...fmt("FTW", we.secretSeeds?.forTheWorthy), ...fmt("GFB", we.secretSeeds?.getFixedBoi)], ["Seed Section", "Changes"]);
+        }
+        if (tab === "worldgen") {
+          const rows = (we.worldGeneration || []).filter((x) => hit(x.pass) || hit(x.desc)).map((x) => [esc(x.step), esc(x.pass), esc(x.desc)]);
+          return _simpleTable(rows, ["#", "Generation Pass", "Notes"]);
+        }
+        if (tab === "dedicated") {
+          const rows = (we.dedicatedContent || []).filter((x) => hit(x.item) || hit(x.by) || hit(x.reason)).map((x) => [esc(x.item), esc(x.by), esc(x.reason)]);
+          return _simpleTable(rows, ["Item", "Dedicated To", "Reason"]);
+        }
+        if (tab === "mods") {
+          const rows = (we.communityMods || []).filter((x) => hit(x.name) || hit(x.section) || hit(x.desc)).map((x) => [esc(x.section), esc(x.name), esc(x.desc)]);
+          return _simpleTable(rows, ["Category", "Mod", "Description"]);
+        }
+        const rows = (we.modCalls || []).filter((x) => hit(x.call) || hit(x.category) || hit(x.desc)).map((x) => [esc(x.category), `<code>${esc(x.call)}</code>`, esc(x.desc)]);
+        return _simpleTable(rows, ["Category", "Call", "Description"]);
+      });
+    });
+  }
+
+  function renderLazyLoreArchiveGuide() {
+    const tabs = [
+      { id: "lore", label: "Lore Items (54)" },
+      { id: "logs", label: "Draedon's Logs (5)" },
+      { id: "status", label: "Status Messages (265)" },
+    ];
+    _renderLazyShell("lore-archive", "Lore Corpus, Draedon's Logs & Status Messages", "📜", "Full Yharim Lore item texts, all 5 Draedon's Logs, and 265 progression/boss/event status messages", tabs);
+    CD.loadChunk("lore-dialogue", "loreDialogue").then((ld) => {
+      if (!ld || !document.getElementById("lazyGuideBody")) return;
+      _bindLazyTabs(tabs, (tab, q) => {
+        const hit = (s) => !q || String(s || "").toLowerCase().includes(q);
+        if (tab === "lore") {
+          const rows = (ld.loreItems || []).filter((x) => hit(x.item) || hit(x.text)).map((x) => [`<strong>${esc(x.item)}</strong>`, esc(x.text)]);
+          return _simpleTable(rows, ["Lore Item", "Full Lore Text"]);
+        }
+        if (tab === "logs") {
+          const items = (ld.draedonLogs || []).filter((x) => hit(x.item) || hit((x.pages || []).join(" ")));
+          if (!items.length) return `<div class="card"><div class="empty-note">No matching logs.</div></div>`;
+          return items.map((lg) => `<div class="card" style="margin-bottom:10px;"><h3 style="margin:0 0 6px;">${esc(lg.item)}</h3>${(lg.pages || []).map((p) => `<p style="margin:6px 0;font-size:13px;line-height:1.5;">${esc(p)}</p>`).join("")}</div>`).join("");
+        }
+        const rows = (ld.statusMessages || []).filter((x) => hit(x.section) || hit(x.message) || hit(x.trigger)).map((x) => [esc(x.section), esc(x.message), esc(x.trigger)]);
+        return _simpleTable(rows, ["Category", "Message", "Trigger"]);
+      });
+    });
   }
 
   CD.GUIDE_META = GUIDE_META;
