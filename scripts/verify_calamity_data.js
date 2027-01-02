@@ -808,6 +808,33 @@ async function main() {
     if ((mx.dashes || []).length < 20) err("chunks", `mobilityExtended.dashes too small: ${(mx.dashes || []).length}`);
     if ((mx.boots || []).length < 18) err("chunks", `mobilityExtended.boots too small: ${(mx.boots || []).length}`);
   }
+  // Phase 4 lazy chunks
+  const ld = loadChunkFile("lore-dialogue", "loreDialogue");
+  if (ld) {
+    if ((ld.loreItems || []).length < 50) err("chunks", `loreDialogue.loreItems too small: ${(ld.loreItems || []).length}`);
+    if ((ld.draedonLogs || []).length !== 5) err("chunks", `loreDialogue.draedonLogs expected 5, got ${(ld.draedonLogs || []).length}`);
+    if (Object.keys(ld.bestiaryFlavor || {}).length < 200) err("chunks", `loreDialogue.bestiaryFlavor too small: ${Object.keys(ld.bestiaryFlavor || {}).length}`);
+    if ((ld.statusMessages || []).length < 150) err("chunks", `loreDialogue.statusMessages too small: ${(ld.statusMessages || []).length}`);
+  }
+  const we = loadChunkFile("wiki-encyclopedia", "wikiEncyclopedia");
+  if (we) {
+    if ((we.configOptions || []).length < 60) err("chunks", `wikiEncyclopedia.configOptions too small: ${(we.configOptions || []).length}`);
+    if ((we.music || []).length < 100) err("chunks", `wikiEncyclopedia.music too small: ${(we.music || []).length}`);
+    if ((we.gameControls || []).length < 15) err("chunks", `wikiEncyclopedia.gameControls too small: ${(we.gameControls || []).length}`);
+    if ((we.dedicatedContent || []).length < 150) err("chunks", `wikiEncyclopedia.dedicatedContent too small: ${(we.dedicatedContent || []).length}`);
+    if ((we.communityMods || []).length < 10) err("chunks", `wikiEncyclopedia.communityMods too small: ${(we.communityMods || []).length}`);
+  }
+  const cm = loadChunkFile("combat-mechanics", "combatMechanics");
+  if (cm) {
+    if ((cm.cooldownRack || []).length < 50) err("chunks", `combatMechanics.cooldownRack too small: ${(cm.cooldownRack || []).length}`);
+    if ((cm.lifesteal?.items || []).length < 25) err("chunks", `combatMechanics.lifesteal.items too small: ${(cm.lifesteal?.items || []).length}`);
+    if ((cm.debuffDetails?.itemDebuffs || []).length < 700) err("chunks", `combatMechanics.debuffDetails.itemDebuffs too small`);
+    if ((cm.debuffDetails?.itemImmunities || []).length < 60) err("chunks", `combatMechanics.debuffDetails.itemImmunities too small`);
+  }
+  const bg = loadChunkFile("boss-guides", "bossGuides");
+  if (bg) {
+    if ((bg.guides || []).length < 30) err("chunks", `bossGuides.guides too small: ${(bg.guides || []).length}`);
+  }
   for (const ev of data.events || []) {
     for (const s of ev.summonItems || []) {
       if (!byName.has(s)) err("xref", `event "${ev.name}" summonItem not found: "${s}"`);
