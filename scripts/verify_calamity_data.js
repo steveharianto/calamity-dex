@@ -743,6 +743,71 @@ async function main() {
   if (!(data.mobility?.mounts || []).some((m) => m.name === "Flamsteed Ring")) {
     err("phase2", "Missing Flamsteed Ring in mobility.mounts");
   }
+
+  // Phase 3 core + lazy chunk assertions
+  if ((data.anyGroups?.["Any Food Item"] || []).length < 70) {
+    err("phase3", `Expected Any Food Item >= 70, found ${(data.anyGroups?.["Any Food Item"] || []).length}`);
+  }
+  const vanTrueMeleeCount = data.items.filter((i) => i.id < 10000 && i.st?.trueMelee === 1).length;
+  if (vanTrueMeleeCount < 60) {
+    err("phase3", `Expected >= 60 Vanilla weapons tagged st.trueMelee=1, found ${vanTrueMeleeCount}`);
+  }
+  const vanBossHpCal = data.bosses.filter((b) => b.mod !== "calamity" && b.calOverrides?.hpCal).length;
+  if (vanBossHpCal < 15) {
+    err("phase3", `Expected >= 15 Vanilla bosses with calOverrides.hpCal, found ${vanBossHpCal}`);
+  }
+  for (const w of data.mobility?.wings || []) {
+    if (w.calNote === "Augmented stats in Calamity.") {
+      err("phase3", `Wing "${w.name}" still has placeholder calNote`);
+    }
+  }
+  for (const lw of ["Solar Wings", "Nebula Mantle", "Vortex Booster", "Stardust Wings"]) {
+    const found = (data.mobility?.wings || []).find((w) => w.name === lw);
+    if (!found || found.mod !== "modified") err("phase3", `Lunar wing "${lw}" should be mod="modified"`);
+  }
+  for (const bn of ["Archery", "Magic Power", "Swiftness", "Mining", "Beetle Endurance"]) {
+    const found = (data.buffs || []).find((b) => b.name === bn);
+    if (!found || found.mod !== "modified") err("phase3", `Buff "${bn}" should be mod="modified"`);
+  }
+  for (const an of ["Molten armor", "Hallowed armor", "Shroomite armor", "Titanium armor"]) {
+    if (data.armorSets?.[an]?.mod !== "modified") err("phase3", `Armor set "${an}" should be mod="modified"`);
+  }
+
+  // Validate Phase 3 lazy chunks
+  const vm = require("vm");
+  const chunksDir = path.join(ROOT, "data", "chunks");
+  function loadChunkFile(file, key) {
+    const fp = path.join(chunksDir, `${file}.js`);
+    if (!fs.existsSync(fp)) {
+      err("chunks", `Missing chunk file: ${fp}`);
+      return null;
+    }
+    const ctx = { window: { CALAMITY_CHUNKS: {} } };
+    vm.runInNewContext(fs.readFileSync(fp, "utf8"), ctx);
+    return ctx.window.CALAMITY_CHUNKS[key] || null;
+  }
+  const vc = loadChunkFile("vanilla-changes", "vanillaChanges");
+  if (vc) {
+    if ((vc.weaponBalance || []).length < 250) err("chunks", `vanillaChanges.weaponBalance too small: ${(vc.weaponBalance || []).length}`);
+    if ((vc.toolBalance || []).length < 80) err("chunks", `vanillaChanges.toolBalance too small: ${(vc.toolBalance || []).length}`);
+    if ((vc.trueMeleeVanilla || []).length < 70) err("chunks", `vanillaChanges.trueMeleeVanilla too small: ${(vc.trueMeleeVanilla || []).length}`);
+    if ((vc.shimmerExceptions || []).length < 90) err("chunks", `vanillaChanges.shimmerExceptions too small: ${(vc.shimmerExceptions || []).length}`);
+    if ((vc.wingChanges || []).length < 20) err("chunks", `vanillaChanges.wingChanges too small: ${(vc.wingChanges || []).length}`);
+    if (Object.keys(vc.enemyDr || {}).length < 45) err("chunks", `vanillaChanges.enemyDr too small: ${Object.keys(vc.enemyDr || {}).length}`);
+  }
+  const cs = loadChunkFile("class-setups", "classSetups");
+  if (cs) {
+    if ((cs.totalRows || 0) < 1900) err("chunks", `classSetups.totalRows too small: ${cs.totalRows}`);
+    if (!(cs.stages || []).includes("pre-scal") || !(cs.stages || []).includes("pre-exo")) {
+      err("chunks", "classSetups missing pre-scal / pre-exo stages");
+    }
+  }
+  const mx = loadChunkFile("mobility-extended", "mobilityExtended");
+  if (mx) {
+    if ((mx.minecarts || []).length < 25) err("chunks", `mobilityExtended.minecarts too small: ${(mx.minecarts || []).length}`);
+    if ((mx.dashes || []).length < 20) err("chunks", `mobilityExtended.dashes too small: ${(mx.dashes || []).length}`);
+    if ((mx.boots || []).length < 18) err("chunks", `mobilityExtended.boots too small: ${(mx.boots || []).length}`);
+  }
   for (const ev of data.events || []) {
     for (const s of ev.summonItems || []) {
       if (!byName.has(s)) err("xref", `event "${ev.name}" summonItem not found: "${s}"`);

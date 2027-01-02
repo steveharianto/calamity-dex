@@ -538,6 +538,52 @@ def main() -> None:
         if isinstance(aset.get("def"), str):
             aset["def"] = re.sub(r"\s*·\s*$", "", aset["def"]).strip()
 
+    # Load Phase 3 scraped Vanilla Changes (True Melee, Enemy DR, Buff Changes, Armor Changes)
+    phase3_path = RAW_DIR / "phase3-scraped.json"
+    phase3 = json.loads(phase3_path.read_text(encoding="utf-8")) if phase3_path.is_file() else {}
+
+    # Tag Vanilla True Melee weapons (st.trueMelee = 1)
+    for tm_name in phase3.get("trueMeleeVanilla") or []:
+        it = items_by_lower.get(tm_name.lower())
+        if it and it["id"] < 10000 and it.get("cat") == "weapons":
+            it.setdefault("st", {})["trueMelee"] = 1
+
+    # Apply missing Vanilla armor reworks & replace generic placeholder stubs
+    extra_armor_reworks = {
+        "Copper armor": "Calamity: +2 flat damage to all attacks.",
+        "Tin armor": "Calamity: +10% critical strike chance.",
+        "Iron armor": "Calamity: 1.5× knockback.",
+        "Silver armor": "Calamity: Heal 10 HP over 2s after taking a ≥20 damage hit.",
+        "Tungsten armor": "Calamity: +50% grappling hook pull & retract speed.",
+        "Cobalt armor": "Calamity: Speed-scaling +10% damage & crit.",
+        "Mythril armor": "Calamity: Spawns homing flares on critical hits.",
+        "Adamantite armor": "Calamity: Converts 25% DR into crit & ramping +10 DEF.",
+        "Ancient Cobalt armor": "Calamity: Rebalanced magic stats & mana cost reduction.",
+        "Ancient Shadow armor": "Calamity: Same Calamity rework as Shadow armor.",
+        "Forbidden armor": "Calamity: No summon penalty while wielding magic weapons.",
+        "Hallowed armor": "Calamity: Holy Protection cooldown nerfed 30s → 6s/10s shared dodge CD.",
+        "Jungle armor": "Calamity: Rebalanced magic damage/crit/mana cost.",
+        "Mining armor": "Calamity: +25% chance to drop extra ore when mining.",
+        "Molten armor": "Calamity: 7% melee + 10% true melee dmg; fire/lava immunity.",
+        "Necro armor": "Calamity: Survives fatal damage once every 10s.",
+        "Obsidian armor": "Calamity: Grants fire/lava immunity.",
+        "Pink Snow armor": "Calamity: 1.5× cold debuff damage + Chilled/Frozen/Frostburn immunity.",
+        "Snow armor": "Calamity: 1.5× cold debuff damage + Chilled/Frozen/Frostburn immunity.",
+        "Rain armor": "Calamity: +24% jump speed, auto-jump, damaging puddle splash.",
+        "Shroomite armor": "Calamity: Breastplate nerfed 13% → 8% ranged damage/crit.",
+        "Stardust armor": "Calamity: 2× Stardust Guardian attack speed.",
+        "Titanium armor": "Calamity: Mask melee speed buffed +9% → +14%.",
+    }
+    for sname, line in extra_armor_reworks.items():
+        if sname in armor_sets:
+            aset = armor_sets[sname]
+            aset["mod"] = "modified"
+            bonuses = [b for b in (aset.get("bonus") or []) if "gains a new Calamity set bonus" not in b and "Gains universal extra set bonus" not in b]
+            tagged = f"[Calamity] {line.replace('Calamity: ', '')}"
+            if tagged not in bonuses:
+                bonuses.append(tagged)
+            aset["bonus"] = bonuses
+
     # Apply 22 Vanity custom colors (supporting both individual items AND armor set names like "Demonshade armor")
     for target_name, color_val in VANITY_CUSTOM_COLORS.items():
         it = items_by_lower.get(target_name.lower())
@@ -1109,6 +1155,14 @@ def main() -> None:
             e["immunities"] = imm_by_npc[el]
         if el in npc_debuffs_by_npc:
             e["npcDebuffs"] = npc_debuffs_by_npc[el]
+    # Attach Damage reduction/Vanilla NPCs onto matching Vanilla enemies
+    enemy_dr_map = {k.lower(): v for k, v in (phase3.get("enemyDr") or {}).items()}
+    for e in enemies_out:
+        if e.get("mod") == "vanilla" and e["name"].lower() in enemy_dr_map:
+            e["dr"] = enemy_dr_map[e["name"].lower()]
+            e["mod"] = "modified"
+            e["wiki"] = "both"
+            e["calWikiPage"] = "Vanilla_changes"
     # -----------------------------------------------------------------------
     modifiers_out: list[dict] = []
     mod_seen: set[str] = set()
@@ -1265,6 +1319,42 @@ def main() -> None:
         buffs_out.append(b_obj)
         buff_by_lower[vlow] = b_obj
 
+    # Populate Vanilla Buff Changes from Buffs#Vanilla Buff Changes (+ Holy Protection & Mighty Wind)
+    vanilla_buff_changes_curated = {
+        "Archery": "Nerfed: +10% → +5% bow damage & arrow speed.",
+        "Beetle Endurance": "Reworked: 15/30/45% → 10/20/30% additive DR.",
+        "Beetle Might": "Adjusted melee speed bonus (5/10/15%).",
+        "Biome Sight": "Now also highlights Astral Infection blocks.",
+        "Clairvoyance": "Nerfed: +5% → +3% magic damage, no crit bonus.",
+        "Damage Nebula": "Halved to 7.5% / 15% / 22.5% damage.",
+        "Exquisitely Stuffed": "No melee speed; +40%→+10% move speed, +15%→+10% mining speed.",
+        "Lucky": "Shows Luck tier icons.",
+        "Magic Power": "Nerfed: +20% → +10% magic damage.",
+        "Mining": "Nerfed: +25% → +15% mining speed.",
+        "Plenty Satisfied": "No melee speed; +30%→+7.5% move speed, +10%→+7.5% mining speed.",
+        "Sugar Rush": "Nerfed: +20% → +10% movement & mining speed.",
+        "Swiftness": "Nerfed: +25% → +15% movement speed.",
+        "Weapon Imbue: Confetti": "Affects all projectile types.",
+        "Well Fed": "No melee speed; +20%→+5% move speed, +5% mining.",
+        "Holy Protection": "Dodge cooldown reworked (30s → 6s/10s shared dodge CD).",
+        "Mighty Wind": "Disabled during boss fights.",
+    }
+    for bc in phase3.get("buffChanges") or []:
+        bn = bc.get("buff", "")
+        if bn and bn not in vanilla_buff_changes_curated:
+            vanilla_buff_changes_curated[bn] = bc.get("changes", "Modified by Calamity Mod.")
+    for bname, note in vanilla_buff_changes_curated.items():
+        vb = buff_by_lower.get(bname.lower())
+        if vb and vb.get("mod") == "vanilla":
+            vb["mod"] = "modified"
+            vb["wiki"] = "both"
+            vb["calWikiPage"] = "Buffs"
+            vb.setdefault("calOverrides", {
+                "summary": note,
+                "vanillaEffect": vb.get("effect") or vb.get("shortEffect") or "",
+                "calamityEffect": note,
+            })
+
     # Populate real individual upside/downside effects for all 23 Calamity Alcohol buffs from item tooltips
     for bf in buffs_out:
         if bf.get("kind") == "Alcohol":
@@ -1306,6 +1396,11 @@ def main() -> None:
     for fk in ("augmentedVanillaCrates", "fishingAccessories", "fishingPoles", "bait", "questFish", "biomeCatches", "gearCatches", "anglerRework"):
         if fk in CALAMITY_FISHING:
             fishing_guide[fk] = copy.deepcopy(CALAMITY_FISHING[fk])
+    if "anglerRework" in fishing_guide and fishing_guide["anglerRework"].get("milestones"):
+        fishing_guide["anglerMilestones"] = [
+            {"quests": m["quests"], "reward": m["reward"], "note": m.get("note", "Guaranteed (Calamity rework)")}
+            for m in fishing_guide["anglerRework"]["milestones"]
+        ]
 
     # -----------------------------------------------------------------------
     # 13. Mobility (Wings + Tracers + Vanilla Wing Updates, Hooks, Mounts)
@@ -1536,6 +1631,15 @@ def main() -> None:
     final_items = sorted(items_by_lower.values(), key=lambda x: x["name"].lower())
     final_items = classify_items(final_items, armor_sets, any_groups, guides, prune_stubs=True)
     final_items.sort(key=lambda x: x["name"].lower())
+
+    # Expand Any Food Item AFTER classify_items assigns sub="fod"
+    food_items = sorted({
+        it["name"]
+        for it in final_items
+        if it.get("cat") == "consumables" and it.get("sub") == "fod"
+    })
+    if len(food_items) > len(any_groups.get("Any Food Item", [])):
+        any_groups["Any Food Item"] = food_items
 
     # Compute accurate stats
     total_recipes = sum(len(it.get("rec") or []) for it in final_items)

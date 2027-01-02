@@ -2539,6 +2539,27 @@
     return hits;
   }
 
+  const CHUNK_PROMISES = new Map();
+  function loadChunk(chunkFile, chunkKey) {
+    const key = chunkKey || chunkFile;
+    window.CALAMITY_CHUNKS = window.CALAMITY_CHUNKS || {};
+    if (window.CALAMITY_CHUNKS[key]) return Promise.resolve(window.CALAMITY_CHUNKS[key]);
+    if (CHUNK_PROMISES.has(key)) return CHUNK_PROMISES.get(key);
+    const p = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = `data/chunks/${chunkFile}.js`;
+      s.async = true;
+      s.onload = () => resolve(window.CALAMITY_CHUNKS[key] || null);
+      s.onerror = () => {
+        CHUNK_PROMISES.delete(key);
+        reject(new Error(`Failed to load data/chunks/${chunkFile}.js`));
+      };
+      document.head.appendChild(s);
+    });
+    CHUNK_PROMISES.set(key, p);
+    return p;
+  }
+
   window.CalamityDex = {
     // Storage keys & metadata
     WATCHLIST_KEY,
@@ -2636,6 +2657,7 @@
     canHover,
     loadJson,
     saveJson,
+    loadChunk,
     resolveItemByName,
     resolveStationItems,
     extractStationConditions,
