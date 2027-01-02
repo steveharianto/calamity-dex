@@ -460,8 +460,9 @@ def main() -> None:
         aset_copy["mod"] = "calamity"
         aset_copy.setdefault("hm", 0)
 
-        # Normalize helmetBonuses so every entry has BOTH "helmet" and "name", and collect helmet list
+        # Normalize helmetBonuses so every entry has BOTH "helmet" and "name", and collect helmet list + Rogue helmets
         helmet_names: list[str] = []
+        rogue_helmet_lowers: set[str] = set()
         for hb in aset_copy.get("helmetBonuses") or []:
             hname = (hb.get("helmet") or hb.get("name") or "").strip()
             if hname:
@@ -469,6 +470,10 @@ def main() -> None:
                 hb["name"] = hname
                 if hname not in helmet_names:
                     helmet_names.append(hname)
+                hb_cls = (hb.get("cls") or hb.get("class") or "").lower()
+                hb_bonus = " ".join(str(x) for x in (hb.get("bonus") or hb.get("effect") or "")).lower() if isinstance(hb.get("bonus"), list) else str(hb.get("bonus") or hb.get("effect") or "").lower()
+                if "rogue" in hb_cls or "stealth" in hb_bonus:
+                    rogue_helmet_lowers.add(hname.lower())
 
         raw_pieces = list(aset_copy.get("pieces") or [])
         existing_low = {p.lower() for p in raw_pieces}
@@ -497,11 +502,31 @@ def main() -> None:
                     src=[f"Crafted at {aset_copy.get('station', 'Anvil')} ({aset_copy.get('keyMat', sname)})"],
                 )
             it["set"] = sname
-            if aset_copy.get("stealthCap") and it.get("st", {}).get("slot") == "Head" and "stealth" not in it.get("st", {}):
+            is_rogue_helm = (
+                it.get("st", {}).get("slot") == "Head"
+                and (
+                    it["name"].lower() in rogue_helmet_lowers
+                    or (
+                        not aset_copy.get("helmetBonuses")
+                        and "rogue" in (aset_copy.get("cls") or "").lower()
+                    )
+                )
+            )
+            if aset_copy.get("stealthCap") and is_rogue_helm and "stealth" not in it.get("st", {}):
                 it.setdefault("st", {})["stealth"] = f"+{aset_copy['stealthCap']} max stealth"
+            elif aset_copy.get("helmetBonuses") and it.get("st", {}).get("slot") == "Head" and it["name"].lower() not in rogue_helmet_lowers:
+                # Remove any stale stealth copy leaked onto non-Rogue helmets
+                st_cur = it.get("st") or {}
+                if st_cur.get("stealth") == f"+{aset_copy.get('stealthCap')} max stealth":
+                    st_cur.pop("stealth", None)
             pieces_clean.append(it["name"])
         aset_copy["pieces"] = pieces_clean
         armor_sets[sname] = aset_copy
+
+    # Strip trailing middle-dot artifacts from single-defense armorSets (e.g. "6 ·" -> "6")
+    for aset in armor_sets.values():
+        if isinstance(aset.get("def"), str):
+            aset["def"] = re.sub(r"\s*·\s*$", "", aset["def"]).strip()
 
     # Apply 22 Vanity custom colors (supporting both individual items AND armor set names like "Demonshade armor")
     for target_name, color_val in VANITY_CUSTOM_COLORS.items():
@@ -652,12 +677,16 @@ def main() -> None:
     bosses_out: list[dict] = []
     for vb in merged.get("bosses", []):
         b = copy.deepcopy(vb)
+        if b["name"] == "Eater of Worlds" and isinstance(b.get("hp"), str) and b["hp"].startswith("7,500"):
+            b["hp"] = b["hp"].replace("7,500", "10,050", 1)
         ov = VANILLA_BOSS_OVERRIDES.get(b["name"])
         if ov:
             if ov.get("order") is not None:
                 b["order"] = ov["order"]
             if ov.get("bcValue") is not None:
                 b["bcValue"] = ov["bcValue"]
+            elif b["name"] == "Mothron":
+                b.pop("bcValue", None)
             if ov.get("loreItem"):
                 li_raw = ov["loreItem"]
                 li_list = li_raw if isinstance(li_raw, list) else [li_raw]
@@ -694,16 +723,105 @@ def main() -> None:
                 }
         bosses_out.append(b)
 
-    # Attach Calamity DebuffResistances Cargo onto bosses
+    # Build Cargo lookup maps for DebuffResistances, Immunities, NpcDebuffs, ItemImmunities
     res_by_npc = {}
     for row in scraped_meta.get("debuffResistances", []):
         nm = (row.get("Npc") or "").strip()
         if nm:
-            res_by_npc[nm.lower()] = {
+            vals = {
                 k.lower(): (row.get(k) or "").strip()
                 for k in ("Cold", "Water", "Sickness", "Electricity", "Heat")
                 if (row.get(k) or "").strip()
             }
+            if vals:
+                res_by_npc[nm.lower()] = vals
+
+    imm_by_npc: dict[str, list[str]] = {}
+    for row in scraped_meta.get("immunities", []):
+        nm = (row.get("Npc") or "").strip()
+        deb_raw = (row.get("Debuffs") or "").strip()
+        if not nm or not deb_raw:
+            continue
+        lst = imm_by_npc.setdefault(nm.lower(), [])
+        for d in re.split(r"[,^;]+", deb_raw):
+            dn = d.strip()
+            if dn and dn not in lst:
+                lst.append(dn)
+
+    npc_debuffs_by_npc: dict[str, list[dict]] = {}
+    for row in scraped_meta.get("npcDebuffs", []):
+        nm = (row.get("Npc") or "").strip()
+        deb = (row.get("Debuff") or "").strip()
+        if not nm or not deb:
+            continue
+        lst = npc_debuffs_by_npc.setdefault(nm.lower(), [])
+        entry_d = {
+            "debuff": deb,
+            "chance": (row.get("Chance") or "").strip(),
+            "duration": (row.get("Duration") or "").strip(),
+        }
+        if entry_d not in lst:
+            lst.append(entry_d)
+
+    # Wire ItemImmunities Cargo onto matching items
+    for row in scraped_meta.get("itemImmunities", []):
+        iname = (row.get("Item") or "").strip()
+        deb = (row.get("Debuff") or "").strip()
+        if not iname or not deb:
+            continue
+        it = items_by_lower.get(iname.lower())
+        if it:
+            imm_l = it.setdefault("st", {}).setdefault("immunities", [])
+            if deb not in imm_l:
+                imm_l.append(deb)
+
+    def _attach_npc_cargo(entity: dict, name_candidates: list[str]) -> None:
+        # Split boss resistances collision: list -> weaponResistances, dict -> debuffResistances
+        cur_r = entity.get("resistances")
+        if isinstance(cur_r, list):
+            if cur_r:
+                entity["weaponResistances"] = cur_r
+            entity.pop("resistances", None)
+        elif isinstance(cur_r, dict):
+            if cur_r:
+                entity["debuffResistances"] = cur_r
+            entity.pop("resistances", None)
+
+        if not entity.get("debuffResistances"):
+            for cand in name_candidates:
+                if cand.lower() in res_by_npc:
+                    entity["debuffResistances"] = res_by_npc[cand.lower()]
+                    break
+        merged_imm: list[str] = []
+        for cand in name_candidates:
+            for d in imm_by_npc.get(cand.lower(), []):
+                if d not in merged_imm:
+                    merged_imm.append(d)
+        if merged_imm:
+            entity["immunities"] = merged_imm
+        merged_debs: list[dict] = []
+        for cand in name_candidates:
+            for d in npc_debuffs_by_npc.get(cand.lower(), []):
+                if d not in merged_debs:
+                    merged_debs.append(d)
+        if merged_debs:
+            entity["npcDebuffs"] = merged_debs
+
+    # Wire Cargo onto all Vanilla bosses too
+    for b in bosses_out:
+        cands = [b["name"]]
+        for p in b.get("parts") or []:
+            if isinstance(p, dict) and p.get("name"):
+                cands.append(p["name"])
+        if b["name"] == "The Slime God":
+            cands.extend(["Crimulan Paladin", "Ebonian Paladin", "Slime God Core"])
+        elif b["name"] == "Leviathan and Anahita":
+            cands.extend(["The Leviathan", "Anahita"])
+        elif b["name"] == "The Twins":
+            cands.extend(["Retinazer", "Spazmatism"])
+        elif b["name"] == "Exo Mechs":
+            cands.extend(["XF-09 Ares", "XS-01 Artemis", "XS-03 Apollo", "XM-05 Thanatos"])
+        _attach_npc_cargo(b, cands)
 
     for cb in CALAMITY_BOSSES:
         b = copy.deepcopy(cb)
@@ -712,8 +830,17 @@ def main() -> None:
         b["imgSrc"] = resolve_img_src(raw_img, "c")
         b["wiki"] = "c"
         b["img"] = resolve_confirmed_img(raw_img, b["name"], confirmed_imgs)
-        if not b.get("resistances") and b["name"].lower() in res_by_npc:
-            b["resistances"] = res_by_npc[b["name"].lower()]
+        cands = [b["name"]]
+        for p in b.get("parts") or []:
+            if isinstance(p, dict) and p.get("name"):
+                cands.append(p["name"])
+        if b["name"] == "The Slime God":
+            cands.extend(["Crimulan Paladin", "Ebonian Paladin", "Slime God Core"])
+        elif b["name"] == "Leviathan and Anahita":
+            cands.extend(["The Leviathan", "Anahita"])
+        elif b["name"] == "Exo Mechs":
+            cands.extend(["XF-09 Ares", "XS-01 Artemis", "XS-03 Apollo", "XM-05 Thanatos"])
+        _attach_npc_cargo(b, cands)
         # Validate/normalize summonItems, bag, loreItem exact casing against items_by_lower
         valid_summons = []
         for s in b.get("summonItems") or []:
@@ -826,6 +953,8 @@ def main() -> None:
     # -----------------------------------------------------------------------
     boss_name_by_lower = {b["name"].lower(): b["name"] for b in bosses_out}
     events_out: list[dict] = []
+    # Only mark postDogBuff on the 3 events that actually receive Post-DoG scaling
+    post_dog_events = {"Pumpkin Moon", "Frost Moon", "Solar Eclipse"}
     for ve in merged.get("events", []):
         ev = copy.deepcopy(ve)
         upg = VANILLA_EVENT_UPGRADES.get(ev["name"])
@@ -833,9 +962,11 @@ def main() -> None:
             ev["mod"] = "modified"
             ev["wiki"] = "both"
             ev["calWikiPage"] = "Events"
+            is_post_dog = ev["name"] in post_dog_events
             ev["calOverrides"] = {
                 "summary": upg.get("scaling") or (upg.get("calChanges") or ["Upgraded by Calamity Mod"])[0],
-                **({"postDogBuff": upg["scaling"]} if upg.get("scaling") else {}),
+                **({"postDogBuff": upg["scaling"]} if (upg.get("scaling") and is_post_dog) else {}),
+                **({"scaling": upg["scaling"]} if (upg.get("scaling") and not is_post_dog) else {}),
                 **({"addedDrops": upg["extraLoot"]} if upg.get("extraLoot") else {}),
                 **({"addedEnemies": upg["enemies"]} if upg.get("enemies") else {}),
                 **({"calChanges": upg["calChanges"]} if upg.get("calChanges") else {}),
@@ -906,10 +1037,17 @@ def main() -> None:
             enemies_out.append(c_copy)
             enemy_by_lower[low] = c_copy
 
-    # Fix any enemy sprite fallbacks (e.g., Indignant_Soul_Seeker.png -> Soul_Seeker_(Supreme).png)
+    # Fix any enemy sprite fallbacks (e.g., Indignant_Soul_Seeker.png -> Soul_Seeker_(Supreme).png) & wire Cargo data
     for e in enemies_out:
         if e.get("imgSrc") == "c" and e.get("img"):
             e["img"] = resolve_confirmed_img(e["img"], e["name"], confirmed_imgs)
+        el = e["name"].lower()
+        if el in res_by_npc:
+            e["debuffResistances"] = res_by_npc[el]
+        if el in imm_by_npc:
+            e["immunities"] = imm_by_npc[el]
+        if el in npc_debuffs_by_npc:
+            e["npcDebuffs"] = npc_debuffs_by_npc[el]
     # -----------------------------------------------------------------------
     modifiers_out: list[dict] = []
     mod_seen: set[str] = set()
@@ -917,7 +1055,7 @@ def main() -> None:
         m = copy.deepcopy(vm)
         if m["name"].lower() in REMOVED_MODIFIERS_LOWER:
             continue
-        rw = VANILLA_MODIFIER_REWORKS.get(m["name"])
+        rw = VANILLA_MODIFIER_REWORKS.get(m["name"]) if m.get("pool") == "accessory" else None
         if rw:
             m["mod"] = "modified"
             if rw.get("tier") is not None:
@@ -1125,10 +1263,34 @@ def main() -> None:
             guides[gk] = combined
         else:
             guides[gk] = copy.deepcopy(gv)
-    # Also attach ORE_LADDER_23 explicitly on shimmer guide if helpful
+    # Also attach ORE_LADDER_23 explicitly on shimmer guide & patch stale vanilla guide contradictions
     if "shimmer" in guides and isinstance(guides["shimmer"], dict):
         guides["shimmer"].setdefault("oreLadder23", ORE_LADDER_23)
         guides["shimmer"].setdefault("calamityTransmutations", CALAMITY_SHIMMER)
+        for rule in guides["shimmer"].get("rules") or []:
+            if isinstance(rule, dict) and "Rod of Harmony" in rule.get("body", ""):
+                rule["body"] = rule["body"].replace(
+                    "Post-Moon Lord upgrades (Terraformer, Rod of Harmony, Bottomless Shimmer Bucket)",
+                    "Post-Moon Lord upgrades (Terraformer, Bottomless Shimmer Bucket) and Post-SCal/Exo Mechs (Rod of Harmony)",
+                )
+    if "mechanics" in guides and isinstance(guides["mechanics"], dict):
+        for f in guides["mechanics"].get("formulas") or []:
+            if not isinstance(f, dict):
+                continue
+            b_txt = f.get("body", "")
+            if "Ancient Chisel +25%" in b_txt:
+                f["body"] = b_txt.replace("Ancient Chisel +25%", "Ancient Chisel +15% (Calamity)").replace("Mining Potion +25%", "Mining Potion +15% (Calamity)").replace("Slice of Cake +20%", "Slice of Cake +10% (Calamity)").replace("Exquisitely Stuffed +15%", "Exquisitely Stuffed +10% (Calamity)")
+            elif "Ichor (-15 DEF)" in b_txt:
+                f["body"] = b_txt.replace("Ichor (-15 DEF)", "Ichor (-10 DEF in Calamity)")
+            elif "0.7s–3.7s" in b_txt:
+                f["body"] = b_txt.replace("0.7s–3.7s", "0.07s–0.87s (4–52 ticks in Calamity)")
+        for dr_step in guides["mechanics"].get("drOrder") or []:
+            if isinstance(dr_step, dict) and "Beetle Endurance" in dr_step.get("detail", ""):
+                dr_step["detail"] = "In Calamity, Beetle Endurance (10% / 20% / 30%) and Solar Shield (25%) feed into the hyperbolic DR formula additively rather than multiplicatively."
+        for diff_row in guides["mechanics"].get("difficulties") or []:
+            if isinstance(diff_row, dict) and diff_row.get("stat") == "Natural Life Regen":
+                diff_row["expert"] = "100% (Calamity removes vanilla 50% penalty)"
+                diff_row["master"] = "100% (Calamity removes vanilla 50% penalty)"
 
     # -----------------------------------------------------------------------
     # 15. Progression Grid (19 stages × 7 item cols + MAIN_BOSS_CHAIN)
@@ -1209,6 +1371,10 @@ def main() -> None:
             it["src"] = ["Mined naturally in its Calamity biome (or unlocked after its progression boss)."]
         elif any(k in low for k in ("wall", "brick", "block", "chair", "table", "door", "bed", "chest", "chandelier", "lamp", "lantern", "candelabra", "candle", "clock", "piano", "sink", "sofa", "bathtub", "bookcase", "dresser", "toilet", "platform", "work bench")):
             it["src"] = [f"Calamity building/furniture item found naturally in world structures or crafted ({wp or 'Calamity biome'})."]
+        elif name == "The Codebreaker":
+            it["src"] = ["Assembled from Codebreaker Base + Bio-center Lab Schematics / Decryption Computer / Long Ranged Sensor Array / Advanced Display / Voltage Regulation System."]
+        elif name == "Abandoned Crate":
+            it["src"] = ["Natural Abyss background object broken with a pickaxe (NOT a fished crate)."]
         elif any(k in low for k in ("fish", "trout", "shark", "ray", "eel", "crab", "bass", "snapper", "goby", "minnow", "perch", "flounder", "carp", "cod", "tuna", "clam", "oyster", "shrimp", "squid", "jellyfish")):
             it["src"] = ["Caught by fishing in Calamity biomes (Sunken Sea, Sulphurous Sea, Abyss, Brimstone Crag, or Astral Infection)."]
         elif "critter" in low or low in enemy_by_lower:
@@ -1219,6 +1385,20 @@ def main() -> None:
             it["src"] = [f"Obtained via Calamity Mod ({wp})."]
         else:
             it["src"] = ["Obtained in Calamity Mod (world exploration, biome chests, fishing, or enemy/boss encounters)."]
+
+    # Fix stale bare-integer lore src & The Codebreaker / Abandoned Crate src even if already populated
+    for it in items_by_lower.values():
+        if it["name"] == "The Codebreaker":
+            it["src"] = ["Assembled from Codebreaker Base + Bio-center Lab Schematics / Decryption Computer / Long Ranged Sensor Array / Advanced Display / Voltage Regulation System."]
+        elif it["name"] == "Abandoned Crate":
+            it["src"] = ["Natural Abyss background object broken with a pickaxe (NOT a fished crate)."]
+        elif it.get("lore") and it.get("src") and all(isinstance(s, str) and re.fullmatch(r"\d+", s.strip()) for s in it["src"]):
+            boss_nm = it["name"].replace(" (Lore)", "")
+            it["src"] = [f"Dropped by {boss_nm} on first defeat (or crafted from Trophy)."]
+
+    # Prune orphaned Calamity IDs from id_map (removed/blacklisted/VCMM items) while preserving live IDs
+    live_cal_names = {it["name"] for it in items_by_lower.values() if it["id"] >= 10000}
+    id_map = {k: v for k, v in id_map.items() if k in live_cal_names}
 
     # Save updated stable ID map
     ordered_id_map = {k: id_map[k] for k in sorted(id_map.keys(), key=lambda x: (id_map[x], x.lower()))}

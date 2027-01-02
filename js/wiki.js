@@ -1871,36 +1871,61 @@
     .sort((a, b) => (a.order || 0) - (b.order || 0))
     .map((b) => b.name);
 
-  function renderResistancesHtml(resistances) {
-    if (!resistances) return "";
-    if (Array.isArray(resistances)) {
-      if (!resistances.length) return "";
-      return `
+  function renderResistancesHtml(boss) {
+    const chunks = [];
+    const weaponRes = boss.weaponResistances || (Array.isArray(boss.resistances) ? boss.resistances : null);
+    if (Array.isArray(weaponRes) && weaponRes.length) {
+      chunks.push(`
         <div class="section">
           <div class="section-head"><span class="section-title">Specific Damage Resistances</span></div>
           <div class="card">
-            <ul class="spawn-list">${resistances.map((r) => `<li>${highlightNumbersHtml(r)}</li>`).join("")}</ul>
+            <ul class="spawn-list">${weaponRes.map((r) => `<li>${highlightNumbersHtml(r)}</li>`).join("")}</ul>
           </div>
         </div>
-      `;
+      `);
     }
-    const entries = Object.entries(resistances).filter(([, v]) => v);
-    if (!entries.length) return "";
-    return `
-      <div class="section">
-        <div class="section-head"><span class="section-title">Elemental Debuff Resistances</span></div>
-        <div class="card">
-          <div class="cond-grid">
-            ${entries
-              .map(
-                ([elName, val]) =>
-                  `<div class="cond-box"><div class="cond-lbl">${esc(elName.charAt(0).toUpperCase() + elName.slice(1))}</div><div class="cond-val">${esc(val)}</div></div>`
-              )
-              .join("")}
+    const debuffRes = boss.debuffResistances || (!Array.isArray(boss.resistances) && boss.resistances && typeof boss.resistances === "object" ? boss.resistances : null);
+    if (debuffRes && typeof debuffRes === "object") {
+      const entries = Object.entries(debuffRes).filter(([, v]) => v);
+      if (entries.length) {
+        chunks.push(`
+          <div class="section">
+            <div class="section-head"><span class="section-title">Elemental Debuff Resistances</span></div>
+            <div class="card">
+              <div class="cond-grid">
+                ${entries
+                  .map(
+                    ([elName, val]) =>
+                      `<div class="cond-box"><div class="cond-lbl">${esc(elName.charAt(0).toUpperCase() + elName.slice(1))}</div><div class="cond-val">${esc(val)}</div></div>`
+                  )
+                  .join("")}
+              </div>
+            </div>
+          </div>
+        `);
+      }
+    }
+    if (Array.isArray(boss.immunities) && boss.immunities.length) {
+      chunks.push(`
+        <div class="section">
+          <div class="section-head"><span class="section-title">Debuff Immunities (${boss.immunities.length})</span></div>
+          <div class="card">
+            <div class="chip-wrap">${boss.immunities.map((d) => `<span class="chip">${esc(d)}</span>`).join("")}</div>
           </div>
         </div>
-      </div>
-    `;
+      `);
+    }
+    if (Array.isArray(boss.npcDebuffs) && boss.npcDebuffs.length) {
+      chunks.push(`
+        <div class="section">
+          <div class="section-head"><span class="section-title">Debuffs Inflicted (${boss.npcDebuffs.length})</span></div>
+          <div class="card">
+            <ul class="spawn-list">${boss.npcDebuffs.map((d) => `<li><strong>${esc(d.debuff)}</strong>${d.chance ? ` · ${esc(d.chance)}` : ""}${d.duration ? ` · ${esc(d.duration)}` : ""}</li>`).join("")}</ul>
+          </div>
+        </div>
+      `);
+    }
+    return chunks.join("");
   }
 
   function renderBossDetail(boss) {
@@ -2142,7 +2167,7 @@
     }
 
     el.detailBody.innerHTML =
-      heroHtml + calBossCardHtml + spawnHtml + partsHtml + renderResistancesHtml(boss.resistances) + dropsHtml + progBarHtml;
+      heroHtml + calBossCardHtml + spawnHtml + partsHtml + renderResistancesHtml(boss) + dropsHtml + progBarHtml;
     el.detailBody.scrollTop = 0;
   }
 

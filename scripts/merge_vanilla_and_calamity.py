@@ -14,7 +14,7 @@ import json
 import re
 from pathlib import Path
 
-from scrape_calamity import HARD_BLACKLIST_LOWER
+from scrape_calamity import HARD_BLACKLIST_LOWER, _is_vcmm_music_box
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
@@ -25,7 +25,16 @@ ID_MAP_PATH = DATA_DIR / "calamity-id-map.json"
 COLLISION_REMAP = {
     "pineapple (calamity)": "Pineapple (Calamity)",
     "trash can (pet)": "Trash Can (Pet)",
+    "treasure bag (yharon)": "Treasure Cache (Yharon)",
 }
+
+
+def _norm_item_name(name: str) -> str:
+    n = (name or "").strip()
+    if "\u00a6" in n:
+        n = n.split("\u00a6")[-1].strip()
+    n = re.sub(r"\s*\(item\)$", "", n, flags=re.I)
+    return COLLISION_REMAP.get(n.lower(), n)
 
 # Reworked Vanilla items that host native non-redirect pages on calamitymod.wiki.gg
 NATIVE_VANILLA_ITEM_PAGES = {
@@ -198,17 +207,23 @@ def main() -> None:
 
     recipes_by_result_lower: dict[str, list[dict]] = {}
     for rec in scraped.get("recipes", []):
-        res_name = COLLISION_REMAP.get(rec["result"].lower(), rec["result"])
-        if res_name.lower() in HARD_BLACKLIST_LOWER:
+        res_name = _norm_item_name(rec["result"])
+        if res_name.lower() in HARD_BLACKLIST_LOWER or _is_vcmm_music_box(res_name):
             continue
-        # Remap collision names inside ingredients too
+        # Remap collision names inside ingredients too; skip recipes requiring excluded VCMM boxes
         fixed_ings = []
+        skip_vcmm = False
         for ing_n, qty in rec["ings"]:
-            mapped_ing = COLLISION_REMAP.get(ing_n.lower(), ing_n)
+            mapped_ing = _norm_item_name(ing_n)
+            if _is_vcmm_music_box(mapped_ing):
+                skip_vcmm = True
+                break
             # Match exact casing against items_by_lower when known
             if mapped_ing.lower() in items_by_lower:
                 mapped_ing = items_by_lower[mapped_ing.lower()]["name"]
             fixed_ings.append([mapped_ing, int(qty)])
+        if skip_vcmm:
+            continue
         rec_clean = {
             "st": rec["st"],
             "amt": int(rec.get("amt", 1)),
@@ -245,21 +260,31 @@ def main() -> None:
 
         # Vanilla item receiving Calamity recipe(s)
         normal_cal = [r for r in rec_list if not r.get("sh") and not r.get("exhume") and not r.get("_bloodOrb")]
+        shimmer_cal = [r for r in rec_list if r.get("sh")]
         extra_cal = [r for r in rec_list if r.get("sh") or r.get("exhume") or r.get("_bloodOrb")]
         orig_recs = copy.deepcopy(it.get("rec") or [])
 
-        if res_low in updated_vanilla_set and normal_cal and orig_recs:
-            # Replace original standard vanilla recipe(s), keep vanilla Shimmer if any, snapshot original into calOverrides.vanillaRec
-            vanilla_std = [r for r in orig_recs if not r.get("sh")]
-            vanilla_sh = [r for r in orig_recs if r.get("sh")]
+        if res_low in updated_vanilla_set and (normal_cal or shimmer_cal) and orig_recs:
+            # Replace updated vanilla standard and/or Shimmer recipe(s), snapshot original into calOverrides.vanillaRec
+            replace_std = bool(normal_cal)
+            replace_sh = bool(shimmer_cal)
+            vanilla_replaced = [
+                r for r in orig_recs
+                if (replace_std and not r.get("sh")) or (replace_sh and r.get("sh"))
+            ]
+            vanilla_kept = [
+                r for r in orig_recs
+                if r not in vanilla_replaced
+            ]
+            primary_st = normal_cal[0]["st"] if normal_cal else shimmer_cal[0]["st"]
             ov = ensure_cal_overrides(
                 it,
-                f"Crafting recipe updated by Calamity Mod ({normal_cal[0]['st']})",
+                f"Crafting recipe updated by Calamity Mod ({primary_st})",
                 "Vanilla_item_recipes",
             )
             ov["recipeMode"] = "modified"
-            if vanilla_std:
-                ov["vanillaRec"] = vanilla_std
+            if vanilla_replaced:
+                ov["vanillaRec"] = vanilla_replaced
             new_recs = []
             seen_sigs = set()
             for r in normal_cal:
@@ -271,12 +296,15 @@ def main() -> None:
                     new_recs.append(r2)
             for r in extra_cal:
                 r2 = {k: v for k, v in r.items() if not k.startswith("_")}
-                r2["cal"] = 1
+                if replace_sh and r2.get("sh"):
+                    r2["calMod"] = 1
+                else:
+                    r2["cal"] = 1
                 sig = recipe_signature(r2)
                 if sig not in seen_sigs:
                     seen_sigs.add(sig)
                     new_recs.append(r2)
-            for r in vanilla_sh:
+            for r in vanilla_kept:
                 sig = recipe_signature(r)
                 if sig not in seen_sigs:
                     seen_sigs.add(sig)
@@ -316,11 +344,12 @@ def main() -> None:
     # 5. Apply Calamity Cargo Drops onto items
     drop_added = 0
     for d in scraped.get("drops", []):
-        iname = COLLISION_REMAP.get(d["item"].lower(), d["item"])
+        iname = _norm_item_name(d["item"])
         it = items_by_lower.get(iname.lower())
         if not it:
             continue
-        drop_obj = {"src": d["src"], "rate": d["rate"] or "100%", "qty": d["qty"] or "1", "cal": 1}
+        drop_src = _norm_item_name(d["src"])
+        drop_obj = {"src": drop_src, "rate": d["rate"] or "100%", "qty": d["qty"] or "1", "cal": 1}
         if d.get("note"):
             drop_obj["note"] = d["note"]
         if d.get("mode"):
@@ -437,6 +466,13 @@ def main() -> None:
             buffs.append(b_obj)
             buff_by_lower[low] = b_obj
 
+    # 4. Also prune stale loot source names (e.g., Treasure Bag (Yharon) -> Treasure Cache (Yharon))
+    for it in items_by_lower.values():
+        if it.get("loot"):
+            for l in it["loot"]:
+                if isinstance(l.get("src"), str):
+                    l["src"] = _norm_item_name(l["src"])
+
     # Attach Cargo Immunities onto buffs
     for row in scraped.get("immunities", []):
         npc_n = (row.get("Npc") or "").strip()
@@ -461,6 +497,9 @@ def main() -> None:
     merged["_scrapedMeta"] = {
         "classSetups": scraped.get("classSetups", []),
         "debuffResistances": scraped.get("debuffResistances", []),
+        "immunities": scraped.get("immunities", []),
+        "npcDebuffs": scraped.get("npcDebuffs", []),
+        "itemImmunities": scraped.get("itemImmunities", []),
         "confirmedImages": scraped.get("confirmedImages", []),
         "nativeCalamityPages": scraped.get("nativeCalamityPages", []),
     }

@@ -625,7 +625,7 @@ CALAMITY_ANY_GROUPS: dict[str, list[str]] = {
     "Any Cobalt Bar": ["Cobalt Bar", "Palladium Bar"],
     "Any Mythril Bar": ["Mythril Bar", "Orichalcum Bar"],
     "Any Adamantite Bar": ["Adamantite Bar", "Titanium Bar"],
-    "Any Evil Flesh": ["Rotten Chunk", "Vertebra"],
+    "Any Evil Flesh": ["Shadow Scale", "Tissue Sample"],
     "Any Evil Water": ["Unholy Water", "Blood Water"],
     "Any Hardmode Evil Component": ["Cursed Flame", "Ichor"],
     "Any Ice Block": ["Ice Block", "Purple Ice Block", "Red Ice Block", "Pink Ice Block", "Astral Ice"],
@@ -648,7 +648,6 @@ CALAMITY_ANY_GROUPS: dict[str, list[str]] = {
     "Any Pylon": [
         "Forest Pylon", "Snow Pylon", "Desert Pylon", "Cavern Pylon", "Ocean Pylon",
         "Jungle Pylon", "Hallow Pylon", "Mushroom Pylon", "Universal Pylon",
-        "Aether Pylon", "Underworld Pylon",
         "Sunken Pylon", "Sulphur Pylon", "Astral Pylon", "Crags Pylon",
     ],
     "Any Hardmode Anvil": ["Mythril Anvil", "Orichalcum Anvil", "Cosmic Anvil"],

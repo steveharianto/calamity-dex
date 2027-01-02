@@ -156,6 +156,10 @@ const FORBIDDEN_ENTITIES = new Set([
   "shattering potion",
   "profaned garden",
   "workshop",
+  "sanguine tangerine plant",
+  "glacial state",
+  "kami flu",
+  "ocram trophy",
   // Non-item plural gallery pages
   "banners",
   "candles",
@@ -438,6 +442,11 @@ async function main() {
     byNameLower.set(low, it);
 
     if (FORBIDDEN_ENTITIES.has(low)) err("blacklist", `Forbidden historical/addon item present: ${it.name}`);
+    if (it.mod !== "calamity" && it.id > 5455) err("1.4.4.9", `Vanilla/Modified item ${it.name} has id ${it.id} > 5455 (1.4.5+ leak)`);
+    if (/\(vcmm\)|workshop - tier |hardmode interlude|false epilogue/i.test(it.name)) {
+      err("vcmm", `VCMM addon item leaked into base Calamity: ${it.name}`);
+    }
+    if (it.demo === "Stratus_Sphere_(demo).gif") err("demo", `Removed demo GIF attached to ${it.name}`);
     if (!it.img || !["v", "c"].includes(it.imgSrc) || !["vanilla", "calamity", "modified"].includes(it.mod) || !["v", "c", "both"].includes(it.wiki)) {
       err("meta", `Item ${it.name} missing required img/imgSrc/mod/wiki metadata`);
     }
@@ -471,6 +480,22 @@ async function main() {
     if ((it.src || []).some((s) => /<[^>]+>/.test(s))) {
       err("source", `Item ${it.name} contains literal <...> placeholder in src: ${JSON.stringify(it.src)}`);
     }
+    if (it.lore && (it.src || []).every((s) => /^\d+$/.test(String(s).trim()))) {
+      err("source", `Lore item ${it.name} has corrupt bare-integer src: ${JSON.stringify(it.src)}`);
+    }
+    if ((it.fx || []).some((s) => /\b(?:OPEN to open|Press OPEN to|Double OPEN |Shift-OPEN )\b/.test(s))) {
+      err("wikitext", `Item ${it.name} has raw OPEN keybind residue in fx`);
+    }
+    for (const d of it.drops || []) {
+      if (d.note === "Post-" || /\(Post-\)$/i.test(d.note || "")) {
+        err("drops", `Item ${it.name} has truncated "Post-" drop note (${d.src})`);
+      }
+    }
+    for (const l of it.loot || []) {
+      if (l.rate === "1") {
+        err("loot", `Item ${it.name} has truncated loot rate="1" (${l.src})`);
+      }
+    }
 
     // Taxonomy assertions (12 canonical cats, 102 unique 3-char sub slugs, optional mat/ammo/aCls)
     if (!VALID_SUB_SETS[it.cat]) {
@@ -501,11 +526,63 @@ async function main() {
       }
     }
   }
-  if (data.items.length !== 8708) {
-    err("taxonomy", `Expected 8708 live items after 53-stub prune, found ${data.items.length}`);
+  const vanillaItemCount = data.items.filter((x) => x.id < 10000).length;
+  if (vanillaItemCount !== 5406) {
+    err("1.4.4.9", `Expected 5406 clean Terraria 1.4.4.9 vanilla/modified items, found ${vanillaItemCount}`);
   }
   if (data.stats && data.stats.items !== data.items.length) {
     err("stats", `DATA.stats.items (${data.stats.items}) !== items.length (${data.items.length})`);
+  }
+
+  // Phase 1 regression assertions
+  const shadowOrb = byName.get("Shadow Orb");
+  if (!shadowOrb || !(shadowOrb.rec || []).some((r) => r.cal)) {
+    err("recipe", "Shadow Orb missing Calamity recipe");
+  }
+  const crimsonHeart = byName.get("Crimson Heart");
+  if (!crimsonHeart || !(crimsonHeart.rec || []).some((r) => r.cal)) {
+    err("recipe", "Crimson Heart missing Calamity recipe");
+  }
+  const evilFlesh = data.anyGroups?.["Any Evil Flesh"] || [];
+  if (JSON.stringify(evilFlesh) !== JSON.stringify(["Shadow Scale", "Tissue Sample"])) {
+    err("anyGroups", `Any Evil Flesh wrong members: ${JSON.stringify(evilFlesh)}`);
+  }
+  const rangedHasty = (data.modifiers || []).find((m) => m.name === "Hasty" && m.pool === "ranged");
+  if (!rangedHasty || rangedHasty.mod !== "vanilla") {
+    err("modifiers", `Ranged Hasty corrupted: ${JSON.stringify(rangedHasty)}`);
+  }
+  const yharonLootRefs = data.items.filter((it) => (it.loot || []).some((l) => l.src === "Treasure Cache (Yharon)")).length;
+  if (yharonLootRefs === 0) {
+    err("loot", "Treasure Cache (Yharon) has 0 reverse-loot links");
+  }
+  for (const it of data.items) {
+    if (it.mod === "calamity" && it.cat === "tools" && it.sub === "tfh" && !it.st?.fish) {
+      err("tools", `Calamity fishing pole ${it.name} missing st.fish`);
+    }
+    if (it.mod === "calamity" && it.cat === "weapons" && it.st?.dmg > 0 && it.st?.cls !== "Summon" && it.name !== "Coldheart Icicle" && it.st?.crit === undefined) {
+      err("weapons", `Calamity weapon ${it.name} missing st.crit`);
+    }
+  }
+  // Check non-Rogue helmets on multi-helmet Calamity armor sets do not leak st.stealth
+  for (const [setName, aset] of Object.entries(data.armorSets || {})) {
+    if (aset.mod !== "calamity" || !aset.helmetBonuses?.length || !aset.stealthCap) continue;
+    const rogueHelms = new Set(
+      aset.helmetBonuses
+        .filter((hb) => /rogue|stealth/i.test(`${hb.cls || ""} ${hb.class || ""} ${JSON.stringify(hb.bonus || hb.effect || "")}`))
+        .map((hb) => (hb.helmet || hb.name || "").toLowerCase())
+    );
+    for (const hb of aset.helmetBonuses) {
+      const hn = (hb.helmet || hb.name || "");
+      if (rogueHelms.has(hn.toLowerCase())) continue;
+      const hit = byName.get(hn);
+      if (hit && hit.st?.stealth === `+${aset.stealthCap} max stealth`) {
+        err("armor", `Non-Rogue helmet ${hn} (${setName}) leaks st.stealth`);
+      }
+    }
+  }
+  // Check bosses no longer use collided `resistances` key
+  for (const b of data.bosses || []) {
+    if ("resistances" in b) err("boss", `Boss ${b.name} still uses collided "resistances" key`);
   }
 
   // Name uniqueness & metadata on all other entity collections
@@ -517,6 +594,9 @@ async function main() {
       if (seen.has(low)) err("name", `Duplicate name in ${col}: ${e.name}`);
       seen.add(low);
       if (FORBIDDEN_ENTITIES.has(low)) err("blacklist", `Forbidden entity in ${col}: ${e.name}`);
+      if (col === "enemies" && (low === "crawlers" || low === "lab turret")) {
+        err("blacklist", `Bogus non-NPC enemy entry present: ${e.name}`);
+      }
       if (!e.img || !["v", "c"].includes(e.imgSrc) || !["vanilla", "calamity", "modified"].includes(e.mod) || !["v", "c", "both"].includes(e.wiki)) {
         err("meta", `${col}:${e.name} missing required img/imgSrc/mod/wiki`);
       }

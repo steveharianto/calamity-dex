@@ -70,6 +70,8 @@ CALAMITY_BOSS_NAMES_LOWER = {
     "cataclysm",
     "catastrophe",
     "soul seeker",
+    "crawlers",
+    "lab turret",
     "sepulcher",
 }
 
@@ -108,10 +110,20 @@ def parse_itemlist_names(wikitext: str) -> list[tuple[str, int]]:
     for line in wikitext.splitlines():
         s = line.strip()
         if s.startswith("=="):
-            low = s.lower()
+            # Strip wikilinks before matching heading text (e.g. == Post-[[Moon Lord]] Enemies ==)
+            low = re.sub(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]", r"\1", s.lower())
             if ("bosses" in low and "minibosses" not in low) or "see also" in low or "notes" in low:
                 skip_section = True
             elif "boss servant" in low:
+                skip_section = False
+            elif "tier 1" in low and "acid" in low:
+                cur_hm = 0
+                skip_section = False
+            elif "tier 2" in low and "acid" in low:
+                cur_hm = 1
+                skip_section = False
+            elif "tier 3" in low and "acid" in low:
+                cur_hm = 2
                 skip_section = False
             elif "post-moon lord" in low:
                 cur_hm = 2
@@ -122,7 +134,10 @@ def parse_itemlist_names(wikitext: str) -> list[tuple[str, int]]:
             elif "pre-hardmode" in low:
                 cur_hm = 0
                 skip_section = False
-            elif "event" in low or "other" in low or "rain" in low or "sandstorm" in low or "blood moon" in low:
+            elif "rain" in low or "sandstorm" in low or "blood moon" in low:
+                cur_hm = 0
+                skip_section = False
+            elif "event" in low or "other" in low:
                 skip_section = False
             continue
         if skip_section:
@@ -243,14 +258,14 @@ def main() -> None:
         seen_lower.add(low)
         ordered_entries.append((name, page_hm, low in critter_set_lower))
 
-    # Add Lab Turret explicitly if present in NPCs or items (per spec/04 §5: 162 + Lab Turret + 13 critters)
+    # Add any remaining active NPCs/critters from infoboxes
     for rec in scraped.get("npcs", []):
         name = rec["name"]
         low = name.lower()
         if low in excluded_lower or low in vanilla_enemies_lower or low in seen_lower:
             continue
         is_crit = rec.get("isCritterCat") or low in critter_set_lower or "critter" in rec.get("type", "").lower()
-        is_enemy = rec.get("isEnemyCat") or "enemy" in rec.get("type", "").lower() or low == "lab turret"
+        is_enemy = rec.get("isEnemyCat") or "enemy" in rec.get("type", "").lower()
         if not (is_crit or is_enemy) or rec.get("isBossCat"):
             continue
         hm = 2 if rec.get("postml") in ("yes", "1", "true") else (1 if rec.get("hardmode") in ("yes", "1", "true") else 0)
@@ -287,6 +302,8 @@ def main() -> None:
         dmg = (npc_rec.get("damage") or "").strip() or ("0" if kind == "Critter" else ("120" if hm == 2 else ("60" if hm == 1 else "25")))
         defn = (npc_rec.get("defense") or "").strip() or ("0" if kind == "Critter" else ("35" if hm == 2 else ("18" if hm == 1 else "8")))
         kb = (npc_rec.get("knockback") or "").strip() or ("0%" if kind == "Critter" else "50%")
+        if kb and re.fullmatch(r"-?\d+(?:\.\d+)?", kb):
+            kb = f"{kb}%"
         dr = (npc_rec.get("dr") or "").strip()
         env = infer_env(name, npc_rec)
 
