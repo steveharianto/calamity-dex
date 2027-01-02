@@ -40,6 +40,7 @@
     { id: "mechanics", short: "Formulas, DR & Nerfs", icon: "∑", color: "var(--accent)" },
     { id: "calamity-modes", short: "Rage & Adrenaline", icon: "⚡", color: "var(--cal, #ef4444)" },
     { id: "rogue-stealth", short: "Rogue & Stealth", icon: "🗡", color: "var(--c-rogue, #f472b6)" },
+    { id: "tier-list", short: "Weapon Tier List", icon: "🏆", color: "var(--gold)" },
     { id: "arsenal-abyss", short: "Labs, Abyss & Upgrades", icon: "⬡", color: "var(--r-12, #00ffc8)" },
     { id: "vanilla-changes", short: "Vanilla Changes", icon: "⚖", color: "var(--gold)" },
     { id: "combat-mechanics", short: "Combat & Cooldowns", icon: "🛡", color: "var(--cal, #ef4444)" },
@@ -131,7 +132,7 @@
   };
 
   const DEFAULT_REFERENCE_GROUPS = [
-    { id: "combat", label: "Combat & Mechanics", ids: ["calamity-modes", "rogue-stealth", "modifiers", "mechanics"] },
+    { id: "combat", label: "Combat & Mechanics", ids: ["tier-list", "calamity-modes", "rogue-stealth", "modifiers", "mechanics"] },
     { id: "world", label: "World & Progression", ids: ["arsenal-abyss", "housing", "shimmer"] },
     { id: "gear", label: "Gear, Brewing & Fishing", ids: ["mobility", "alchemy", "fishing"] },
   ];
@@ -2022,6 +2023,7 @@
     else if (guideId === "calamity-modes") renderCalamityModesGuide(opts);
     else if (guideId === "rogue-stealth") renderRogueStealthGuide(opts);
     else if (guideId === "arsenal-abyss") renderArsenalAbyssGuide(opts);
+    else if (guideId === "tier-list") renderWeaponTierListGuide(opts);
     else if (guideId === "vanilla-changes") renderLazyVanillaChangesGuide(opts);
     else if (guideId === "combat-mechanics") renderLazyCombatMechanicsGuide(opts);
     else if (guideId === "wiki-encyclopedia") renderLazyWikiEncyclopediaGuide(opts);
@@ -2251,6 +2253,234 @@
         const rows = (ld.statusMessages || []).filter((x) => hit(x.section) || hit(x.message) || hit(x.trigger)).map((x) => [esc(x.section), esc(x.message), esc(x.trigger)]);
         return _simpleTable(rows, ["Category", "Message", "Trigger"]);
       });
+    });
+  }
+
+  /* =====================================================================
+   * 10. WEAPON TIER LIST (All 1,156 Weapons × 6 Classes × 19 Stages)
+   * ===================================================================== */
+  function renderWeaponTierListGuide(opts = {}) {
+    const meta = {
+      id: "tier-list",
+      title: "Weapon Tier List (All Classes × 19 Stages)",
+      short: "Weapon Tier List",
+      icon: "🏆",
+      color: "var(--gold)",
+      heroItem: "Ark of the Cosmos",
+      wikiUrl: "https://calamitymod.wiki.gg/wiki/Guide:Class_setups",
+      sub: "Every Terraria 1.4.4.9 & Calamity v2.2.4 weapon ranked S–D across all 6 classes and 19 progression stages",
+    };
+    el.detailBody.innerHTML =
+      renderRefSwitcherHtml("tier-list") +
+      renderHero(
+        meta,
+        `<span class="mod-pill cal">Lazy Chunk</span><span class="tag-badge">1,156 Weapons</span>`,
+        `<div class="hero-stat"><span class="hero-stat-lbl">Classes</span><span class="hero-stat-val">6</span></div>` +
+          `<div class="hero-stat"><span class="hero-stat-lbl">Stages</span><span class="hero-stat-val">19</span></div>` +
+          `<div class="hero-stat"><span class="hero-stat-lbl">Tiers</span><span class="hero-stat-val">S · A · B · C · D</span></div>`
+      ) +
+      `<div class="card tl-controls" id="tlControls">` +
+      `<div class="tl-stage-bar">` +
+      `<button type="button" class="t-btn nav-btn" id="tlPrevStage" title="Previous stage">◀</button>` +
+      `<select id="tlStageSelect" class="tl-select" aria-label="Progression stage"><option value="all">Loading stages…</option></select>` +
+      `<button type="button" class="t-btn nav-btn" id="tlNextStage" title="Next stage">▶</button>` +
+      `<input type="search" id="tlSearch" class="inline-filter tl-search" placeholder="Filter weapon, tag, or rationale..." aria-label="Filter weapons">` +
+      `</div>` +
+      `<div class="filter-row" id="tlClassPills" aria-label="Class filter"></div>` +
+      `<div class="tl-subrow">` +
+      `<div class="seg-group" id="tlModPills" aria-label="Mod filter">` +
+      `<button type="button" class="seg-btn active" data-tl-mod="all">All Mods</button>` +
+      `<button type="button" class="seg-btn" data-tl-mod="calamity">Calamity</button>` +
+      `<button type="button" class="seg-btn" data-tl-mod="vanilla">Vanilla</button>` +
+      `<button type="button" class="seg-btn" data-tl-mod="modified">Modified</button>` +
+      `</div>` +
+      `<button type="button" class="seg-btn mat-toggle" id="tlCsToggle" aria-pressed="false" title="Show only official Guide:Class setups weapons">★ Class Setups Only</button>` +
+      `</div>` +
+      `</div>` +
+      `<div id="tlSummary" class="tl-summary"></div>` +
+      `<div id="tlBoard" class="tl-board"><div class="card"><div class="empty-note">Loading weapon tier list…</div></div></div>`;
+    el.detailBody.scrollTop = 0;
+
+    CD.loadChunk("weapon-tier-list", "weaponTierList").then((wtl) => {
+      const board = document.getElementById("tlBoard");
+      const summary = document.getElementById("tlSummary");
+      const stageSel = document.getElementById("tlStageSelect");
+      const classPills = document.getElementById("tlClassPills");
+      const modPills = document.getElementById("tlModPills");
+      const csToggle = document.getElementById("tlCsToggle");
+      const searchInp = document.getElementById("tlSearch");
+      const prevBtn = document.getElementById("tlPrevStage");
+      const nextBtn = document.getElementById("tlNextStage");
+      if (!wtl || !board || !stageSel) return;
+
+      const stages = wtl.stages || [];
+      const entries = wtl.entries || [];
+      const stageById = new Map(stages.map((st) => [st.id, st]));
+      const CLASSES = ["All", "Melee", "Ranged", "Magic", "Summon", "Rogue", "Classless"];
+      const TIERS = ["S", "A", "B", "C", "D"];
+      const TIER_DESC = {
+        S: "Meta BiS & Carry",
+        A: "Top Picks / Class Setups",
+        B: "Solid & Viable",
+        C: "Situational / Niche",
+        D: "Outclassed / Novelty",
+      };
+
+      let selStage = opts.stage != null && String(opts.stage) !== "" ? String(opts.stage) : "all";
+      if (selStage !== "all" && !stageById.has(Number(selStage))) selStage = "all";
+      let selCls = opts.cls && CLASSES.includes(opts.cls) ? opts.cls : "Melee";
+      let selMod = "all";
+      let csOnly = false;
+      let q = "";
+
+      stageSel.innerHTML =
+        `<option value="all">All Stages (0–18 · ${entries.length} weapons)</option>` +
+        stages
+          .map((st) => `<option value="${st.id}">${st.id}. ${esc(st.title)} (${esc(st.phase)})</option>`)
+          .join("");
+      stageSel.value = selStage;
+
+      function updateClassPills() {
+        const scoped = selStage === "all" ? entries : entries.filter((e) => e.s === Number(selStage));
+        const counts = new Map();
+        for (const e of scoped) counts.set(e.c, (counts.get(e.c) || 0) + 1);
+        classPills.innerHTML = CLASSES.map((c) => {
+          const n = c === "All" ? scoped.length : counts.get(c) || 0;
+          const active = c === selCls ? " active" : "";
+          return `<button type="button" class="pill${active}" data-tl-cls="${esc(c)}">${esc(c)} <span class="tl-pill-cnt">${n}</span></button>`;
+        }).join("");
+      }
+
+      function updateSteppers() {
+        if (!prevBtn || !nextBtn) return;
+        if (selStage === "all") {
+          prevBtn.disabled = false;
+          nextBtn.disabled = false;
+        } else {
+          const idx = Number(selStage);
+          prevBtn.disabled = idx <= 0;
+          nextBtn.disabled = idx >= stages.length - 1;
+        }
+      }
+
+      function draw() {
+        updateClassPills();
+        updateSteppers();
+        const lowQ = q.trim().toLowerCase();
+        const filtered = entries.filter((e) => {
+          if (selStage !== "all" && e.s !== Number(selStage)) return false;
+          if (selCls !== "All" && e.c !== selCls) return false;
+          if (csOnly && !e.cs) return false;
+          const it = getItem(e.n);
+          const itemMod = it?.mod || "vanilla";
+          if (selMod !== "all" && itemMod !== selMod) return false;
+          if (lowQ) {
+            const hay = `${e.n} ${e.tag} ${e.why} ${e.c}`.toLowerCase();
+            if (!hay.includes(lowQ)) return false;
+          }
+          return true;
+        });
+
+        const byTier = { S: [], A: [], B: [], C: [], D: [] };
+        for (const e of filtered) {
+          if (byTier[e.t]) byTier[e.t].push(e);
+        }
+
+        // Summary bar
+        const stObj = selStage === "all" ? null : stageById.get(Number(selStage));
+        const bossHtml = stObj && stObj.bosses?.length
+          ? `<div class="tl-boss-chips"><span class="tl-sum-lbl">Bosses:</span>${stObj.bosses
+              .map((bn) => `<button type="button" class="tag-badge boss" data-boss="${esc(bn)}" style="cursor:pointer;">${esc(bn)}</button>`)
+              .join("")}</div>`
+          : `<div class="tl-boss-chips"><span class="tl-sum-lbl">Showing:</span><span class="tag-badge">${filtered.length} weapon${filtered.length === 1 ? "" : "s"}</span></div>`;
+        const tierBadges = TIERS.map((t) => `<span class="tl-sum-badge tl-${t}">${t}: ${byTier[t].length}</span>`).join("");
+        summary.innerHTML = `<div class="tl-summary-inner">${bossHtml}<div class="tl-sum-tiers">${tierBadges}</div></div>`;
+
+        if (!filtered.length) {
+          board.innerHTML = `<div class="card"><div class="empty-note">No weapons match the current filters.</div></div>`;
+          return;
+        }
+
+        board.innerHTML = TIERS.map((t) => {
+          const list = byTier[t];
+          if (!list.length) return "";
+          const tiles = list
+            .map((e) => {
+              const it = getItem(e.n);
+              const spr = it ? spriteHtml(it) : "";
+              const rCls = it ? rarityClass(it.r) : "";
+              const rSty = it && typeof rarityStyleAttr === "function" ? rarityStyleAttr(it) : "";
+              const dmg = it?.st?.dmg ? `${it.st.dmg} dmg` : "";
+              const stageTag = selStage === "all" ? `<span class="tl-chip-stg">S${e.s}</span>` : "";
+              const csStar = e.cs ? `<span class="tl-cs-star" title="Official Guide:Class setups pick">★</span>` : "";
+              const modMini = modPillMini(it?.mod);
+              return (
+                `<button type="button" class="tl-item" data-open="${esc(e.n)}" title="${esc(e.why)}">` +
+                `<span class="sprite-box tl-spr">${spr}</span>` +
+                `<span class="tl-item-body">` +
+                `<span class="tl-item-name ${rCls}"${rSty ? ` style="${esc(rSty)}"` : ""}>${csStar}${esc(e.n)}</span>` +
+                `<span class="tl-meta">${stageTag}${modMini}<span class="tl-tag">${esc(e.tag)}</span>${dmg ? `<span class="tl-dmg">${esc(dmg)}</span>` : ""}</span>` +
+                `</span>` +
+                `</button>`
+              );
+            })
+            .join("");
+          return (
+            `<div class="tl-row">` +
+            `<div class="tl-label tl-${t}" title="${esc(TIER_DESC[t])}"><span class="tl-letter">${t}</span><span class="tl-cnt">${list.length}</span></div>` +
+            `<div class="tl-items">${tiles}</div>` +
+            `</div>`
+          );
+        }).join("");
+      }
+
+      stageSel.addEventListener("change", () => {
+        selStage = stageSel.value;
+        draw();
+      });
+      if (prevBtn) {
+        prevBtn.addEventListener("click", () => {
+          if (selStage === "all") selStage = String(stages.length - 1);
+          else selStage = String(Math.max(0, Number(selStage) - 1));
+          stageSel.value = selStage;
+          draw();
+        });
+      }
+      if (nextBtn) {
+        nextBtn.addEventListener("click", () => {
+          if (selStage === "all") selStage = "0";
+          else selStage = String(Math.min(stages.length - 1, Number(selStage) + 1));
+          stageSel.value = selStage;
+          draw();
+        });
+      }
+      classPills.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-tl-cls]");
+        if (!b) return;
+        selCls = b.dataset.tlCls;
+        draw();
+      });
+      modPills.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-tl-mod]");
+        if (!b) return;
+        selMod = b.dataset.tlMod;
+        for (const x of modPills.querySelectorAll("[data-tl-mod]")) {
+          x.classList.toggle("active", x === b);
+        }
+        draw();
+      });
+      csToggle.addEventListener("click", () => {
+        csOnly = !csOnly;
+        csToggle.classList.toggle("active", csOnly);
+        csToggle.setAttribute("aria-pressed", String(csOnly));
+        draw();
+      });
+      searchInp.addEventListener("input", (e) => {
+        q = e.target.value || "";
+        draw();
+      });
+
+      draw();
     });
   }
 

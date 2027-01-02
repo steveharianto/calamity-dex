@@ -176,6 +176,21 @@
       }
       renderPgMatrix();
     });
+
+    const controls = pgToggleEl.parentElement;
+    if (controls && !controls.querySelector("#pgTierListBtn")) {
+      const tlBtn = document.createElement("button");
+      tlBtn.type = "button";
+      tlBtn.id = "pgTierListBtn";
+      tlBtn.className = "t-btn nav-btn";
+      tlBtn.title = "Open Weapon Tier List (all 1,156 weapons × 6 classes × 19 stages)";
+      tlBtn.textContent = "🏆 Tier List";
+      tlBtn.addEventListener("click", () => {
+        if (typeof CD.openGuide === "function") CD.openGuide("tier-list");
+        else location.hash = "#ref=tier-list";
+      });
+      controls.appendChild(tlBtn);
+    }
   }
 
   function ensureProgressionGridBuilt() {

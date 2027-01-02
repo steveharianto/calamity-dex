@@ -835,6 +835,33 @@ async function main() {
   if (bg) {
     if ((bg.guides || []).length < 30) err("chunks", `bossGuides.guides too small: ${(bg.guides || []).length}`);
   }
+  const wtl = loadChunkFile("weapon-tier-list", "weaponTierList");
+  if (!wtl) {
+    err("chunks", "weaponTierList chunk failed to load");
+  } else {
+    if (!Array.isArray(wtl.stages) || wtl.stages.length !== 19) {
+      err("chunks", `weaponTierList.stages expected 19, got ${(wtl.stages || []).length}`);
+    }
+    const wtlEntries = Array.isArray(wtl.entries) ? wtl.entries : [];
+    if (!wtlEntries.length) err("chunks", "weaponTierList.entries is empty");
+    const validCls = new Set(["Melee", "Ranged", "Magic", "Summon", "Rogue", "Classless"]);
+    const validTiers = new Set(["S", "A", "B", "C", "D"]);
+    const weaponNames = new Set(data.items.filter((i) => i.cat === "weapons").map((i) => i.name));
+    const seenWtl = new Set();
+    for (const e of wtlEntries) {
+      if (!weaponNames.has(e.n)) err("chunks", `weaponTierList unknown weapon: "${e.n}"`);
+      if (seenWtl.has(e.n)) err("chunks", `weaponTierList duplicate weapon: "${e.n}"`);
+      seenWtl.add(e.n);
+      if (!validCls.has(e.c)) err("chunks", `weaponTierList invalid class "${e.c}" for "${e.n}"`);
+      if (!Number.isInteger(e.s) || e.s < 0 || e.s > 18) err("chunks", `weaponTierList invalid stage ${e.s} for "${e.n}"`);
+      if (!validTiers.has(e.t)) err("chunks", `weaponTierList invalid tier "${e.t}" for "${e.n}"`);
+      if (!e.why || !String(e.why).trim()) err("chunks", `weaponTierList missing rationale for "${e.n}"`);
+    }
+    const missingWeapons = [...weaponNames].filter((n) => !seenWtl.has(n));
+    if (missingWeapons.length) {
+      err("chunks", `weaponTierList missing ${missingWeapons.length} weapon(s): ${missingWeapons.slice(0, 5).join(", ")}`);
+    }
+  }
   // Phase 5 media & demo assertions
   const bannerEnemies = (data.enemies || []).filter((e) => e.imgSrc === "v" && /_Banner\.png$/i.test(e.img || ""));
   if (bannerEnemies.length > 0) {
