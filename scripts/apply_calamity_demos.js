@@ -77,34 +77,41 @@ function lookupIn(map, name, aliasObj) {
   return null;
 }
 
-const counts = { v: 0, c: 0, weapons: 0, tools: 0, mounts_hooks: 0, other_special: 0 };
+const CALAMITY_ALIASES = {
+  "Dazzling Stabber Staff": "Dazzling_Stabber_(demo).gif",
+  "The Omnigun": "Omnigun_(demo).gif",
+  "Prideful Hunter's Planar Ripper": "Prideful_Hunter's_Plannar_Ripper_(demo).gif",
+  "Broken Biome Blade": "Broken_Biome_Blade_Pure_Clarity_(demo).gif",
+  "Biome Blade": "Biome_Blade_Arid_Grandeur_(demo).gif",
+  "True Biome Blade": "True_Biome_Blade_Earthen_Tides_(demo).gif",
+  "Galaxia": "Galaxia_Aries'_Wrath_(demo).gif",
+};
+
+const ARMOR_SET_ALIASES = {
+  "Omega Blue armor": "Omega_Blue_armor_healing_tentacles_(demo).gif",
+};
+
+const counts = { v: 0, c: 0, weapons: 0, tools: 0, mounts_hooks: 0, other_special: 0, armorSets: 0 };
+const cDemoSet = new Set(cDemos);
+const vDemoSet = new Set(vDemos);
 
 for (const it of data.items) {
   delete it.demo;
   delete it.demoSrc;
 
-  const inScope =
-    it.cat === "weapons" ||
-    it.cat === "tools" ||
-    mobSet.has(it.name) ||
-    (it.cat === "summons" && (it.fx || []).some((f) => /mount|minecart|pet/i.test(f))) ||
-    EXTRA_ALLOWED_NAMES.has(it.name);
-
-  if (!inScope) continue;
-
   let matched = null;
   let src = null;
 
   if (it.mod === "calamity") {
-    matched = lookupIn(cMap, it.name, null);
-    if (matched) src = "c";
+    matched = lookupIn(cMap, it.name, CALAMITY_ALIASES);
+    if (matched && cDemoSet.has(matched)) src = "c";
   } else {
     matched = lookupIn(vMap, it.name, VANILLA_ALIASES);
-    if (matched) {
+    if (matched && vDemoSet.has(matched)) {
       src = "v";
     } else {
-      matched = lookupIn(cMap, it.name, null);
-      if (matched) src = "c";
+      matched = lookupIn(cMap, it.name, CALAMITY_ALIASES);
+      if (matched && cDemoSet.has(matched)) src = "c";
     }
   }
 
@@ -119,11 +126,32 @@ for (const it of data.items) {
   }
 }
 
+// Match Armor Set demos onto data.armorSets[setName]
+for (const [setName, aset] of Object.entries(data.armorSets || {})) {
+  delete aset.demo;
+  delete aset.demoSrc;
+  if (aset.mod === "calamity") {
+    const m = lookupIn(cMap, setName, ARMOR_SET_ALIASES);
+    if (m && cDemoSet.has(m)) {
+      aset.demo = m;
+      aset.demoSrc = "c";
+      counts.armorSets++;
+    }
+  } else {
+    const m = lookupIn(vMap, setName, null);
+    if (m && vDemoSet.has(m)) {
+      aset.demo = m;
+      aset.demoSrc = "v";
+      counts.armorSets++;
+    }
+  }
+}
+
 const outStr = "window.CALAMITY_DATA=" + JSON.stringify(data) + ";";
 fs.writeFileSync(jsPath, outStr, "utf8");
 const mib = (Buffer.byteLength(outStr, "utf8") / (1024 * 1024)).toFixed(2);
 console.log(
-  `[apply_calamity_demos] Matched ${counts.v + counts.c} demos (v=${counts.v}, c=${counts.c}; ` +
-    `weapons=${counts.weapons}, tools=${counts.tools}, mob=${counts.mounts_hooks}, special=${counts.other_special}) ` +
+  `[apply_calamity_demos] Matched ${counts.v + counts.c} item demos (v=${counts.v}, c=${counts.c}; ` +
+    `weapons=${counts.weapons}, tools=${counts.tools}, mob=${counts.mounts_hooks}, special=${counts.other_special}) + ${counts.armorSets} armorSet demos ` +
     `-> data/calamity-data.js (${mib} MiB)`
 );

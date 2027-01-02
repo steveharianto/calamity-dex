@@ -1648,6 +1648,23 @@ def main() -> None:
     calamity_items_count = sum(1 for it in final_items if it["id"] >= 10000)
     modified_vanilla_count = sum(1 for it in final_items if it["mod"] == "modified")
 
+    # Apply Phase 5 verified real enemy sprites & real buff/debuff icons
+    sprite_ovr_path = SCRIPTS_DIR / "data_modules" / "sprite_overrides.json"
+    if sprite_ovr_path.is_file():
+        sovr = json.loads(sprite_ovr_path.read_text(encoding="utf-8"))
+        ve_map = sovr.get("vanillaEnemySprites") or {}
+        vb_map = sovr.get("vanillaBuffSprites") or {}
+        cb_map = sovr.get("calamityBuffSprites") or {}
+        for e in enemies_out:
+            if e.get("imgSrc") == "v" and e["name"].lower() in ve_map:
+                e["img"] = ve_map[e["name"].lower()]
+        for bf in buffs_out:
+            bl = bf["name"].lower()
+            if bf.get("imgSrc") == "v" and bl in vb_map:
+                bf["img"] = vb_map[bl]
+            elif bf.get("imgSrc") == "c" and bl in cb_map:
+                bf["img"] = cb_map[bl]
+
     # Assemble exact 21-key root contract (00-MASTER-BLUEPRINT.md §3.1)
     root_data = {
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

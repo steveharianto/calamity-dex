@@ -218,7 +218,7 @@ VANILLA_MISSING_ENEMIES_1449: list[dict] = [
     {"name": "Servant of Cthulhu", "kind": "Enemy", "hm": 0, "hp": "8/12/15", "dmg": "12/24/36", "def": "0", "kb": "0%/10%/20%", "env": "Eye of Cthulhu", "banner": "", "img": "Servant_of_Cthulhu.gif"},
     {"name": "Sharkron", "kind": "Enemy", "hm": 1, "hp": "100/150/225", "dmg": "100/150/225", "def": "100", "kb": "100%", "env": "Duke Fishron", "banner": "", "img": "Sharkron.gif"},
     {"name": "Lunatic Devotee", "kind": "Enemy", "hm": 1, "hp": "400", "dmg": "0", "def": "0", "kb": "100%", "env": "Dungeon entrance", "banner": "Lunatic Devotee Banner", "img": "Lunatic_Devotee.gif"},
-    {"name": "Blue Cultist Archer", "kind": "Enemy", "hm": 1, "hp": "300/600/900", "dmg": "30/60/90", "def": "20", "kb": "50%/55%/60%", "env": "Dungeon entrance", "banner": "Blue Cultist Archer Banner", "img": "Blue_Cultist_Archer.gif"},
+    {"name": "Blue Cultist Archer", "kind": "Enemy", "hm": 1, "hp": "300/600/900", "dmg": "30/60/90", "def": "20", "kb": "50%/55%/60%", "env": "Dungeon entrance", "banner": "Blue Cultist Archer Banner", "img": "Cultist_Archer.gif"},
     {"name": "Ancient Vision", "kind": "Enemy", "hm": 1, "hp": "2000/4000/6000", "dmg": "90/180/270", "def": "30", "kb": "100%", "env": "Dungeon entrance", "banner": "", "img": "Ancient_Vision.gif"},
     {"name": "Phantasm Dragon", "kind": "Enemy", "hm": 1, "hp": "10000/15000/19125", "dmg": "50/75/112", "def": "30", "kb": "100%", "env": "Lunatic Cultist", "banner": "", "img": "Phantasm_Dragon_(Body1).png"},
     {"name": "Martian Probe", "kind": "Enemy", "hm": 1, "hp": "500/1000/1500", "dmg": "5/10/15", "def": "5", "kb": "100%", "env": "Surface/Space", "banner": "", "img": "Martian_Probe.gif"},
