@@ -611,7 +611,7 @@ CALAMITY_ANY_GROUPS: dict[str, list[str]] = {
         "Acidwood", "Driftwood",
     ],
     "Any Sand": [
-        "Sand Block", "Ebonsand Block", "Crimsand Block", "Pearlsand Block",
+        "Sand Block", "Hardened Sand Block", "Ebonsand Block", "Crimsand Block", "Pearlsand Block",
         "Astral Sand", "Hardened Astral Sand", "Dunesand", "Eutrophic Sand",
         "Hardened Eutrophic Sand", "Polyp Sand", "Volcanic Sand", "Sulphurous Sand",
     ],
@@ -620,7 +620,11 @@ CALAMITY_ANY_GROUPS: dict[str, list[str]] = {
     "Any Copper Bar": ["Copper Bar", "Tin Bar"],
     "Any Silver Bar": ["Silver Bar", "Tungsten Bar"],
     "Any Gold Bar": ["Gold Bar", "Platinum Bar"],
-    "Any Evil Block": ["Ebonstone Block", "Crimstone Block"],
+    "Any Evil Block": [
+        "Ebonstone Block", "Crimstone Block",
+        "Ebonsand Block", "Ebonsandstone Block", "Hardened Ebonsand Block", "Purple Ice Block",
+        "Crimsand Block", "Crimsandstone Block", "Hardened Crimsand Block", "Red Ice Block",
+    ],
     "Any Evil Bar": ["Demonite Bar", "Crimtane Bar"],
     "Any Cobalt Bar": ["Cobalt Bar", "Palladium Bar"],
     "Any Mythril Bar": ["Mythril Bar", "Orichalcum Bar"],
@@ -632,7 +636,10 @@ CALAMITY_ANY_GROUPS: dict[str, list[str]] = {
     "Any Snow Block": ["Snow Block", "Astral Snow"],
     "Any Silt Block": ["Silt Block", "Slush Block", "Desert Fossil", "Novae Slag"],
     "Any Stone Block": ["Stone Block", "Ebonstone Block", "Crimstone Block", "Pearlstone Block", "Astral Stone"],
-    "Any Hallowed Helmet": ["Hallowed Mask", "Hallowed Helmet", "Hallowed Headgear", "Hallowed Hood"],
+    "Any Hallowed Helmet": [
+        "Hallowed Mask", "Hallowed Helmet", "Hallowed Headgear", "Hallowed Hood",
+        "Ancient Hallowed Mask", "Ancient Hallowed Helmet", "Ancient Hallowed Headgear", "Ancient Hallowed Hood",
+    ],
     "Any Hallowed Plate Mail": ["Hallowed Plate Mail", "Ancient Hallowed Plate Mail"],
     "Any Hallowed Greaves": ["Hallowed Greaves", "Ancient Hallowed Greaves"],
     "Any Tombstone": [

@@ -68,6 +68,16 @@ from data_modules.cal_world_npcs import (
     VANILLA_EVENT_UPGRADES,
     VANILLA_NPC_ADDITIONS,
 )
+from data_modules.cal_phase2_entities import (
+    CALAMITY_FLAMSTEED_MOUNT,
+    GRAB_BAG_REVERSE_LOOT,
+    VANILLA_MECHDUSA_BOSS,
+    VANILLA_MISSING_BUFFS_1449,
+    VANILLA_MISSING_DEV_WINGS,
+    VANILLA_MISSING_ENEMIES_1449,
+    VANILLA_MISSING_EVENTS,
+    VANILLA_OLD_MAN_NPC,
+)
 
 ROOT = SCRIPTS_DIR.parent
 DATA_DIR = ROOT / "data"
@@ -879,6 +889,10 @@ def main() -> None:
                 b.pop("loreItem", None)
         bosses_out.append(b)
 
+    # Add Mechdusa (Vanilla Get fixed boi secret boss)
+    if VANILLA_MECHDUSA_BOSS["name"].lower() not in {b["name"].lower() for b in bosses_out}:
+        bosses_out.append(copy.deepcopy(VANILLA_MECHDUSA_BOSS))
+
     bosses_out.sort(key=lambda x: (x.get("order", 999), x["name"].lower()))
 
     # -----------------------------------------------------------------------
@@ -946,6 +960,10 @@ def main() -> None:
                     buy["cond"] = shop_item["cond"]
         npcs_out.append(n)
 
+    # Add Vanilla Old Man (Dungeon non-housed NPC)
+    if VANILLA_OLD_MAN_NPC["name"].lower() not in {n["name"].lower() for n in npcs_out}:
+        npcs_out.append(copy.deepcopy(VANILLA_OLD_MAN_NPC))
+
     npcs_out.sort(key=lambda x: (x.get("order", 999), x["name"].lower()))
 
     # -----------------------------------------------------------------------
@@ -988,6 +1006,26 @@ def main() -> None:
             ev["bossRushTiers"] = BOSS_RUSH_TIERS
         events_out.append(ev)
 
+    # Add missing Vanilla events (Thunderstorm, Starfall) + missing Calamity event summonItems + fix Frost Feather -> Ice Feather
+    existing_ev_low = {e["name"].lower() for e in events_out}
+    for mev in VANILLA_MISSING_EVENTS:
+        if mev["name"].lower() not in existing_ev_low:
+            events_out.append(copy.deepcopy(mev))
+    cal_ev_summons = {
+        "Martian Madness": ["Martian Distress Remote"],
+        "Sandstorm": ["Arid Artifact", "Sandstorm's Core"],
+        "Rain & Blizzard": ["Torrential Tear"],
+        "Lantern Night": ["Lantern Center"],
+    }
+    for ev in events_out:
+        if ev["name"] in cal_ev_summons:
+            cur_s = ev.setdefault("summonItems", [])
+            for sn in cal_ev_summons[ev["name"]]:
+                if sn.lower() in items_by_lower and items_by_lower[sn.lower()]["name"] not in cur_s:
+                    cur_s.append(items_by_lower[sn.lower()]["name"])
+        if ev.get("extraLootItems"):
+            ev["extraLootItems"] = ["Ice Feather" if x == "Frost Feather" else x for x in ev["extraLootItems"]]
+
     events_out.sort(key=lambda x: (x.get("order", 999), x["name"].lower()))
 
     # -----------------------------------------------------------------------
@@ -1006,6 +1044,15 @@ def main() -> None:
         b["img"] = resolve_confirmed_img(raw_img, b["name"], confirmed_imgs)
         biome_seen.add(b["name"].lower())
         biomes_out.append(b)
+    # Add Astral Chest note to Dungeon biome
+    for bm in biomes_out:
+        if bm["name"] == "Dungeon":
+            notes_str = bm.get("notes") or ""
+            if "Astral Chest" not in notes_str:
+                bm["notes"] = (notes_str + " Also houses the Astral Chest (7th Biome Chest, unlocked post-Astrum Aureus).").strip()
+            chests_l = bm.get("chests")
+            if isinstance(chests_l, list) and not any("Astral Chest" in str(c) for c in chests_l):
+                chests_l.append("Astral Chest (post-Astrum Aureus: Heavenfallen Stardisk, Starblight Soot, Aureus Cell, Zerg/Zen Potions)")
     biomes_out.sort(key=lambda x: (x.get("order", 999), x["name"].lower()))
 
     # -----------------------------------------------------------------------
@@ -1036,6 +1083,20 @@ def main() -> None:
             next_enemy_order += 1
             enemies_out.append(c_copy)
             enemy_by_lower[low] = c_copy
+
+    # Add 54 missing Vanilla 1.4.4.9 Bestiary enemies & critters
+    for ve in VANILLA_MISSING_ENEMIES_1449:
+        vlow = ve["name"].lower()
+        if vlow in enemy_by_lower:
+            continue
+        v_copy = copy.deepcopy(ve)
+        v_copy["mod"] = "vanilla"
+        v_copy["imgSrc"] = "v"
+        v_copy["wiki"] = "v"
+        v_copy["order"] = next_enemy_order
+        next_enemy_order += 1
+        enemies_out.append(v_copy)
+        enemy_by_lower[vlow] = v_copy
 
     # Fix any enemy sprite fallbacks (e.g., Indignant_Soul_Seeker.png -> Soul_Seeker_(Supreme).png) & wire Cargo data
     for e in enemies_out:
@@ -1187,6 +1248,36 @@ def main() -> None:
             buffs_out.append(c_copy)
             buff_by_lower[low] = c_copy
 
+    # Add 9 missing Vanilla 1.4.4.9 non-mount/pet buffs & debuffs
+    for vb in VANILLA_MISSING_BUFFS_1449:
+        vlow = vb["name"].lower()
+        if vlow in buff_by_lower:
+            continue
+        b_obj = copy.deepcopy(vb)
+        b_obj["mod"] = "vanilla"
+        b_obj["imgSrc"] = "v"
+        b_obj["wiki"] = "v"
+        b_obj["order"] = next_buff_order
+        next_buff_order += 1
+        b_obj.setdefault("duration", "Varies")
+        b_obj.setdefault("stacking", "")
+        b_obj.setdefault("bossImmunities", [])
+        buffs_out.append(b_obj)
+        buff_by_lower[vlow] = b_obj
+
+    # Populate real individual upside/downside effects for all 23 Calamity Alcohol buffs from item tooltips
+    for bf in buffs_out:
+        if bf.get("kind") == "Alcohol":
+            alc_it = items_by_lower.get(bf["name"].lower())
+            if not alc_it and bf.get("extraItems"):
+                alc_it = items_by_lower.get(bf["extraItems"][0].lower())
+            if alc_it and alc_it.get("fx"):
+                lines = [ln for ln in alc_it["fx"] if "might not end well with your liver" not in ln.lower()]
+                if lines:
+                    eff_txt = " · ".join(lines)
+                    bf["shortEffect"] = eff_txt[:140]
+                    bf["effect"] = eff_txt
+
     # Normalize ALL Calamity buff sprites (including those inherited from calamity-merged.json like Tesla -> Tesla's_Amulet.png)
     for bf in buffs_out:
         if bf.get("imgSrc") == "c" and bf.get("img"):
@@ -1247,6 +1338,18 @@ def main() -> None:
             if e["name"].lower() not in existing_names:
                 mobility.setdefault(sub, []).append(e)
                 existing_names.add(e["name"].lower())
+
+    # Add 6 missing Vanilla 1.4.4.9 dev wings + Calamity Flamsteed Ring mount
+    wing_names_low = {w["name"].lower() for w in mobility.get("wings", [])}
+    for dw in VANILLA_MISSING_DEV_WINGS:
+        if dw["name"].lower() not in wing_names_low:
+            mobility.setdefault("wings", []).append(copy.deepcopy(dw))
+            wing_names_low.add(dw["name"].lower())
+    mount_names_low = {m["name"].lower() for m in mobility.get("mounts", [])}
+    if CALAMITY_FLAMSTEED_MOUNT["name"].lower() not in mount_names_low:
+        fm = copy.deepcopy(CALAMITY_FLAMSTEED_MOUNT)
+        fm["mod"] = "calamity"
+        mobility.setdefault("mounts", []).append(fm)
 
     # -----------------------------------------------------------------------
     # 14. Guides (Merge 4 upgraded Vanilla guides + add 3 new Calamity guides)
@@ -1399,6 +1502,31 @@ def main() -> None:
     # Prune orphaned Calamity IDs from id_map (removed/blacklisted/VCMM items) while preserving live IDs
     live_cal_names = {it["name"] for it in items_by_lower.values() if it["id"] >= 10000}
     id_map = {k: v for k, v in id_map.items() if k in live_cal_names}
+
+    # Wire reverse-loot for Treasure Coffer (Calamitas) and missing Calamity grab bags
+    for res_name, loot_entries in GRAB_BAG_REVERSE_LOOT.items():
+        rit = items_by_lower.get(res_name.lower())
+        if not rit:
+            continue
+        lst = rit.setdefault("loot", [])
+        existing_sigs = {(x.get("src", "").lower(), x.get("rate", ""), x.get("qty", "")) for x in lst}
+        for le in loot_entries:
+            sig = (le["src"].lower(), le["rate"], le["qty"])
+            if sig not in existing_sigs:
+                lst.append(copy.deepcopy(le))
+                existing_sigs.add(sig)
+
+    # Expand Any Food Item dynamically from all food items in 1.4.4.9 + Calamity
+    food_items = sorted({
+        it["name"]
+        for it in items_by_lower.values()
+        if it.get("cat") in ("consumables", "potions") and (
+            it.get("sub") == "fod"
+            or any("well fed" in str(fx).lower() or "plenty satisfied" in str(fx).lower() or "exquisitely stuffed" in str(fx).lower() for fx in (it.get("fx") or []))
+        )
+    })
+    if len(food_items) > len(any_groups.get("Any Food Item", [])):
+        any_groups["Any Food Item"] = food_items
 
     # Save updated stable ID map
     ordered_id_map = {k: id_map[k] for k in sorted(id_map.keys(), key=lambda x: (id_map[x], x.lower()))}

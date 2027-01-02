@@ -1568,6 +1568,245 @@ def parse_buff_infobox_page(page_title: str, wikitext: str) -> dict | None:
     }
 
 
+def parse_composite_items(wikitext_map: dict[str, str], valid_images: set[str]) -> list[dict]:
+    """Parse active Calamity items from composite wiki pages (Banners, Relics, Masks, Trophies, Draedon's Logs, Monoliths, Chests, Walls, Music Boxes)."""
+    out: list[dict] = []
+    seen: set[str] = set()
+
+    def _add(name: str, cat: str, r: int, hm: int, stack: int, wp: str, src: list[str], img: str = "", fx: list[str] | None = None, sell: str = "") -> None:
+        clean = name.strip()
+        low = clean.lower()
+        if not clean or low in seen or low in HARD_BLACKLIST_LOWER or _is_vcmm_music_box(clean):
+            return
+        seen.add(low)
+        fn = (img or f"{clean.replace(' ', '_')}.png").replace(" ", "_")
+        if fn not in valid_images and fn.endswith(".png") and (fn[:-4] + ".gif") in valid_images:
+            fn = fn[:-4] + ".gif"
+        obj: dict = {
+            "name": clean,
+            "mod": "calamity",
+            "img": fn,
+            "imgSrc": "c",
+            "wiki": "c",
+            "wikiPage": wp,
+            "cat": cat,
+            "r": r,
+            "hm": hm,
+            "stack": stack,
+            "res": 1,
+            "src": src,
+        }
+        if fx:
+            obj["fx"] = fx
+        if sell:
+            obj["sell"] = sell
+        out.append(obj)
+
+    def _tier_from_heading(h: str, cur: int) -> int:
+        hl = re.sub(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]", r"\1", h.lower())
+        if "post-moon lord" in hl:
+            return 2
+        if "hardmode" in hl and "pre-hardmode" not in hl:
+            return 1
+        if "pre-hardmode" in hl:
+            return 0
+        return cur
+
+    # 1. Banners ({{banner|enemy=X}})
+    bwt = wikitext_map.get("Banners", "")
+    cur_hm = 0
+    skip = False
+    for line in bwt.splitlines():
+        s = line.strip()
+        if s.startswith("=="):
+            hl = s.lower()
+            skip = any(k in hl for k in ("removed", "historical", "see also", "trivia", "notes", "recipe"))
+            cur_hm = _tier_from_heading(s, cur_hm)
+            continue
+        if skip:
+            continue
+        for m in re.finditer(r"\{\{banner\|([^}]+)\}\}", s, re.I):
+            params = m.group(1)
+            m_en = re.search(r"enemy\s*=\s*([^|]+)", params, re.I)
+            if not m_en:
+                continue
+            enemy = strip_wikitext(m_en.group(1)).strip()
+            if not enemy:
+                continue
+            bname = f"{enemy} Banner"
+            _add(bname, "blocks", 1, cur_hm, 9999, "Banners", [f"Awarded every 50 kills of {enemy}."], fx=[f"Nearby players get a bonus against: {enemy}"], sell="2s")
+
+    # 2. Relics ({{item|X Relic|...|link=Boss}})
+    rwt = wikitext_map.get("Relics", "")
+    cur_hm = 0
+    skip = False
+    for line in rwt.splitlines():
+        s = line.strip()
+        if s.startswith("=="):
+            hl = s.lower()
+            skip = any(k in hl for k in ("removed", "historical", "see also", "trivia", "notes"))
+            cur_hm = _tier_from_heading(s, cur_hm)
+            continue
+        if skip:
+            continue
+        for m in re.finditer(r"\{\{item\|([^}]+)\}\}", s, re.I):
+            parts = [p.strip() for p in m.group(1).split("|")]
+            nm = strip_wikitext(parts[0]).strip()
+            if not nm.endswith(" Relic"):
+                continue
+            boss = nm[: -len(" Relic")]
+            img = ""
+            for p in parts[1:]:
+                if p.lower().startswith("link="):
+                    boss = strip_wikitext(p.split("=", 1)[1]).strip() or boss
+                elif p.lower().startswith("image="):
+                    img = p.split("=", 1)[1].split("/")[0].strip()
+            _add(nm, "blocks", -13, cur_hm, 9999, "Relics", [f"Dropped by {boss} in Master or Revengeance+ Mode (100%)."], img=img, sell="1g")
+
+    # 3. Masks ({{item|X Mask|...|link=Boss}})
+    mwt = wikitext_map.get("Masks", "")
+    cur_hm = 0
+    skip = False
+    for line in mwt.splitlines():
+        s = line.strip()
+        if s.startswith("=="):
+            hl = s.lower()
+            skip = any(k in hl for k in ("removed", "historical", "see also", "trivia", "notes"))
+            cur_hm = _tier_from_heading(s, cur_hm)
+            continue
+        if skip:
+            continue
+        for m in re.finditer(r"\{\{item\|([^}]+)\}\}", s, re.I):
+            parts = [p.strip() for p in m.group(1).split("|")]
+            nm = strip_wikitext(parts[0]).strip()
+            if not nm.endswith(" Mask"):
+                continue
+            boss = nm[: -len(" Mask")]
+            img = ""
+            for p in parts[1:]:
+                if p.lower().startswith("link="):
+                    boss = strip_wikitext(p.split("=", 1)[1]).strip() or boss
+                elif p.lower().startswith("image="):
+                    img = p.split("=", 1)[1].split("/")[0].strip()
+            _add(nm, "vanity", 1, cur_hm, 1, "Masks", [f"Dropped by {boss} (14.29% chance)."], img=img, sell="75s")
+
+    # 4. Trophies ({{item|X Trophy|...|link=Boss}})
+    twt = wikitext_map.get("Trophies", "")
+    cur_hm = 0
+    skip = False
+    for line in twt.splitlines():
+        s = line.strip()
+        if s.startswith("=="):
+            hl = s.lower()
+            skip = any(k in hl for k in ("removed", "historical", "see also", "trivia", "notes"))
+            cur_hm = _tier_from_heading(s, cur_hm)
+            continue
+        if skip:
+            continue
+        for m in re.finditer(r"\{\{item\|([^}]+)\}\}", s, re.I):
+            parts = [p.strip() for p in m.group(1).split("|")]
+            nm = strip_wikitext(parts[0]).strip()
+            if not nm.endswith(" Trophy") or "astrageldon" in nm.lower():
+                continue
+            boss = nm[: -len(" Trophy")]
+            img = ""
+            for p in parts[1:]:
+                if p.lower().startswith("link="):
+                    boss = strip_wikitext(p.split("=", 1)[1]).strip() or boss
+                elif p.lower().startswith("image="):
+                    img = p.split("=", 1)[1].split("/")[0].strip()
+            _add(nm, "blocks", 1, cur_hm, 9999, "Trophies", [f"Dropped by {boss} (10% chance)."], img=img, sell="1g")
+
+    # 5. Draedon's Logs
+    lwt = wikitext_map.get("Draedon's Logs", "")
+    for row in lwt.split("\n|-"):
+        m = re.search(r"\{\{item\|([^|}]+ Log)", row, re.I)
+        if not m:
+            continue
+        nm = strip_wikitext(m.group(1)).strip()
+        cells = [strip_wikitext(c) for c in row.splitlines() if c.strip().startswith("|") and not c.strip().startswith("|-")]
+        tip = cells[1] if len(cells) >= 2 else "Click to view its contents"
+        loc = cells[2] if len(cells) >= 3 else "Draedon's Arsenal Bio-center Lab"
+        _add(nm, "world", 4, 0, 1, "Draedon's_Logs", [f"Found in {loc}."], fx=[tip])
+
+    # 6. Explicit active missing singletons from Monoliths, Chests, Walls, Music Boxes
+    _add("Deep Sea Anchor", "blocks", 5, 1, 9999, "Monoliths", ["Dropped by Leviathan and Anahita (100% / decorative monolith)."], sell="2g")
+    _add("Elden Diorama", "blocks", 14, 2, 9999, "Monoliths", ["Dropped by The Old Duke (decorative monolith)."], sell="2g")
+    _add("Astral Chest", "blocks", 4, 1, 9999, "Chests", ["Found in the Dungeon (Biome Chest; unlocks post-Astrum Aureus with Astral Key or naturally opened)."])
+    _add("Shell Trim Brick Wall", "blocks", 0, 0, 9999, "Walls", ["Crafted from Shell Trim Brick at a Work Bench."])
+    _add("Music Box (Sulphurous Sea Rain)", "vanity", 1, 0, 1, "Music_Boxes", ["Recorded by equipping a blank Music Box during Acid Rain in the Sulphurous Sea."], sell="2g")
+    # Missing individual vanity pieces from Calamitas Clone / Supreme Witch, Calamitas multi-piece vanity set pages
+    _add("Hood of Calamity", "vanity", 5, 1, 1, "Set_of_Calamity", ["Dropped by Calamitas Clone (14.29%)."], sell="75s")
+    _add("Robes of Calamity", "vanity", 5, 1, 1, "Set_of_Calamity", ["Dropped by Calamitas Clone (14.29%)."], sell="75s")
+    _add("Calamitous Hood", "vanity", 15, 2, 1, "Calamitous_set", ["Dropped by Supreme Witch, Calamitas (100% / vanity set)."], sell="2g")
+    _add("Calamitous Robes", "vanity", 15, 2, 1, "Calamitous_set", ["Dropped by Supreme Witch, Calamitas (100% / vanity set)."], sell="2g")
+    _add("Calamitous Boots", "vanity", 15, 2, 1, "Calamitous_set", ["Dropped by Supreme Witch, Calamitas (100% / vanity set)."], sell="2g")
+
+    return out
+
+
+def parse_buffs_overview_page(wikitext: str, default_kind: str) -> list[dict]:
+    """Parse active Calamity Buffs / Debuffs overview tables into buff records."""
+    if not wikitext:
+        return []
+    out: list[dict] = []
+    seen: set[str] = set()
+    skip = False
+    cur_section = default_kind
+
+    for block in re.split(r"\n(?===)", wikitext):
+        lines = block.splitlines()
+        if not lines:
+            continue
+        head = lines[0].strip()
+        if head.startswith("=="):
+            hl = re.sub(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]", r"\1", head.lower())
+            skip = any(k in hl for k in ("vanilla buff changes", "vanilla debuff changes", "resistances and vulnerabilities", "see also", "trivia", "history"))
+            cur_section = re.sub(r"^=+\s*|\s*=+$", "", re.sub(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]", r"\1", head)).strip()
+            if skip:
+                continue
+        if skip:
+            continue
+
+        for row in block.split("\n|-"):
+            if "{{item|" not in row.lower() and "{{buff|" not in row.lower():
+                continue
+            m_it = re.search(r"\{\{(?:item|buff)\|([^}]+)\}\}", row, re.I)
+            if not m_it:
+                continue
+            parts = [p.strip() for p in m_it.group(1).split("|") if "=" not in p]
+            if not parts:
+                continue
+            raw_nm = strip_wikitext(parts[1] if len(parts) >= 2 and parts[1] else parts[0]).strip()
+            raw_nm = re.sub(r"\s*\((?:buff|debuff)\)$", "", raw_nm, flags=re.I).strip()
+            low = raw_nm.lower()
+            if not raw_nm or low in seen or low in HARD_BLACKLIST_LOWER or low in ("glacial state", "kami flu"):
+                continue
+            # Skip non-buff rows (items/headings)
+            cells = [c.lstrip("|").strip() for c in row.splitlines() if c.strip().startswith("|") and not c.strip().startswith("|-")]
+            if len(cells) < 3:
+                continue
+            seen.add(low)
+            img_guess = f"{raw_nm.replace(' ', '_')}.png"
+            m_img = re.search(r"image\s*=\s*([^|}\n]+)", m_it.group(1), re.I)
+            if m_img:
+                img_guess = m_img.group(1).split("/")[0].strip().replace(" ", "_")
+            # Effect is usually the 4th cell (Icon | Name | From | Effect | Tooltip)
+            eff_raw = cells[3] if len(cells) >= 4 else (cells[2] if len(cells) >= 3 else "")
+            eff_clean = strip_wikitext(eff_raw, br_sep=" · ").strip()
+            if not eff_clean:
+                continue
+            out.append({
+                "page": raw_nm,
+                "name": raw_nm,
+                "kind": default_kind,
+                "img": img_guess,
+                "effect": eff_clean,
+                "section": cur_section,
+            })
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Scrape Calamity Mod v2.2.4 data from calamitymod.wiki.gg.")
     parser.add_argument("--cache", action="store_true", help="Cache raw API JSON under data/raw/api_cache/")
@@ -1649,6 +1888,15 @@ def main() -> None:
         "Masks",
         "Treasure Bags",
         "Furniture sets",
+        "Draedon's Logs",
+        "Monoliths",
+        "Chests",
+        "Walls",
+        "Buffs",
+        "Debuffs",
+        "Alcohols",
+        "Grab bags",
+        "Fishing",
     }
 
     all_pages_to_fetch = sorted(
@@ -1699,6 +1947,15 @@ def main() -> None:
     for li in lore_list:
         if li["name"] not in parsed_items_by_name:
             parsed_items_by_name[li["name"]] = li
+
+    # Parse composite multi-item pages (Banners, Relics, Masks, Trophies, Draedon's Logs, Monoliths, Chests, Walls, Music Boxes)
+    comp_items = parse_composite_items(wikitext_map, valid_images)
+    comp_added = 0
+    for ci in comp_items:
+        if ci["name"].lower() not in {k.lower() for k in parsed_items_by_name}:
+            parsed_items_by_name[ci["name"]] = ci
+            comp_added += 1
+    print(f"  Composite-page items added: {comp_added}")
 
     # Parse Recipes & Drops (exclude historical + unobtainable pages cleanly)
     excluded_lower = {p.lower() for p in excluded_pages}
@@ -1870,15 +2127,28 @@ def main() -> None:
             parsed_npcs.append(rec)
 
     parsed_buffs = []
+    seen_buff_low: set[str] = set()
     for title in sorted(buff_pages):
-        if title.lower() in HARD_BLACKLIST_LOWER:
+        if title.lower() in HARD_BLACKLIST_LOWER or title.lower() in ("glacial state", "kami flu"):
             continue
         wt = wikitext_map.get(title, "")
         if not wt or re.match(r"^\s*#redirect\b", wt, re.I) or re.search(r"\{\{\s*historical content\b", wt, re.I):
             continue
         rec = parse_buff_infobox_page(title, wt)
-        if rec:
+        if rec and rec["name"].lower() not in seen_buff_low:
+            seen_buff_low.add(rec["name"].lower())
             parsed_buffs.append(rec)
+
+    # Supplement from Buffs & Debuffs overview pages (adds Accessory/Summon/Pet/Mount/Armor/Weapon buffs & missing Debuffs)
+    overview_buffs_added = 0
+    for page_nm, def_kind in (("Buffs", "Buff"), ("Debuffs", "Debuff")):
+        for rec in parse_buffs_overview_page(wikitext_map.get(page_nm, ""), def_kind):
+            low = rec["name"].lower()
+            if low not in seen_buff_low:
+                seen_buff_low.add(low)
+                parsed_buffs.append(rec)
+                overview_buffs_added += 1
+    print(f"  Buff/Debuff overview additions: {overview_buffs_added} (total parsed={len(parsed_buffs)})")
 
     print("[scrape_calamity] 5/6 Verifying & resolving Calamity sprite File: redirects...")
     unverified_imgs = sorted({

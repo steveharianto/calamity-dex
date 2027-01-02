@@ -63,16 +63,8 @@ CALAMITY_BOSS_NAMES_LOWER = {
     "xb-∞ hekate",
     "supreme ultramage, permafrost",
     "the lorde",
-    "crimson slime spawn",
-    "corrupt slime spawn",
-    "crimulan paladin",
-    "ebonian paladin",
-    "cataclysm",
-    "catastrophe",
-    "soul seeker",
     "crawlers",
     "lab turret",
-    "sepulcher",
 }
 
 # Rare heavy biome enemies tagged as kind="Mini-Boss" in DATA.enemies (spec/04 §5)
@@ -271,6 +263,12 @@ def main() -> None:
         hm = 2 if rec.get("postml") in ("yes", "1", "true") else (1 if rec.get("hardmode") in ("yes", "1", "true") else 0)
         seen_lower.add(low)
         ordered_entries.append((name, hm, is_crit))
+
+    # Always include Draedon (Bestiary #636) and Microbial Cluster (Sulphurous Sea) if missing
+    for extra_nm, extra_hm in (("Draedon", 2), ("Microbial Cluster", 0)):
+        if extra_nm.lower() not in seen_lower:
+            seen_lower.add(extra_nm.lower())
+            ordered_entries.append((extra_nm, extra_hm, False))
 
     for cname in critters_from_page:
         low = cname.lower()

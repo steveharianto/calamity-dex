@@ -684,6 +684,64 @@ async function main() {
     }
     if (b.bag && !byName.has(b.bag)) err("xref", `boss "${b.name}" bag not found: "${b.bag}"`);
     if (b.loreItem && !byName.has(b.loreItem)) err("xref", `boss "${b.name}" loreItem not found: "${b.loreItem}"`);
+    if (b.relic) {
+      for (const rel of Array.isArray(b.relic) ? b.relic : [b.relic]) {
+        if (!byName.has(rel)) err("xref", `boss "${b.name}" relic not found: "${rel}"`);
+      }
+    }
+    if (b.mask) {
+      for (const msk of Array.isArray(b.mask) ? b.mask : [b.mask]) {
+        if (!byName.has(msk)) err("xref", `boss "${b.name}" mask not found: "${msk}"`);
+      }
+    }
+    if (b.trophy) {
+      for (const tr of Array.isArray(b.trophy) ? b.trophy : [b.trophy]) {
+        if (!byName.has(tr)) err("xref", `boss "${b.name}" trophy not found: "${tr}"`);
+      }
+    }
+    for (const dn of b.drops || []) {
+      if (!byName.has(dn)) err("xref", `boss "${b.name}" drop not found in items: "${dn}"`);
+    }
+  }
+  for (const en of data.enemies || []) {
+    if (en.banner && !byName.has(en.banner)) {
+      err("xref", `enemy "${en.name}" banner not found in items: "${en.banner}"`);
+    }
+  }
+  // Phase 2 entity completeness assertions
+  for (const reqItem of [
+    "Deep Sea Anchor", "Elden Diorama", "Astral Chest", "Shell Trim Brick Wall",
+    "Music Box (Sulphurous Sea Rain)", "Cryonic Material Log", "Environmental Pollution Log",
+    "Low Orbit Study Log", "Marine Biology Log", "Plague Nanomachine Log",
+  ]) {
+    if (!byName.has(reqItem)) err("phase2", `Missing required Calamity item: "${reqItem}"`);
+  }
+  if (data.items.filter((i) => i.mod === "calamity" && i.name.endsWith(" Relic")).length < 31) {
+    err("phase2", "Expected >= 31 Calamity Relics");
+  }
+  if (data.items.filter((i) => i.mod === "calamity" && i.name.endsWith(" Mask")).length < 30) {
+    err("phase2", "Expected >= 30 Calamity Boss Masks");
+  }
+  if (data.items.filter((i) => i.mod === "calamity" && i.name.endsWith(" Banner")).length < 120) {
+    err("phase2", "Expected >= 120 Calamity Banners");
+  }
+  if (!bossNames.has("mechdusa")) err("phase2", "Missing Mechdusa in bosses[]");
+  if (!(data.npcs || []).some((n) => n.name === "Old Man")) err("phase2", "Missing Old Man in npcs[]");
+  for (const evName of ["Thunderstorm", "Starfall"]) {
+    if (!(data.events || []).some((e) => e.name === evName)) err("phase2", `Missing event "${evName}"`);
+  }
+  for (const ev of data.events || []) {
+    if ((ev.extraLootItems || []).includes("Frost Feather")) {
+      err("phase2", `Event "${ev.name}" still references nonexistent "Frost Feather"`);
+    }
+  }
+  if ((data.anyGroups?.["Any Evil Block"] || []).length < 10) err("phase2", "Any Evil Block should have 10 members");
+  if ((data.anyGroups?.["Any Hallowed Helmet"] || []).length < 8) err("phase2", "Any Hallowed Helmet should have 8 members");
+  if (!(data.fishingGuide?.fishingPoles || []).some((p) => p.name === "Trusty Old Rod")) {
+    err("phase2", "Missing Trusty Old Rod in fishingGuide.fishingPoles");
+  }
+  if (!(data.mobility?.mounts || []).some((m) => m.name === "Flamsteed Ring")) {
+    err("phase2", "Missing Flamsteed Ring in mobility.mounts");
   }
   for (const ev of data.events || []) {
     for (const s of ev.summonItems || []) {
