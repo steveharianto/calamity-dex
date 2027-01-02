@@ -56,6 +56,7 @@ HARD_BLACKLIST_LOWER = {
     "shattering potion",
     "profaned garden",
     "workshop",
+    "sanguine tangerine plant",
     "fabsol's vodka",
     "blood orange",
     "elderberry",
@@ -383,7 +384,23 @@ class WikiClient:
             if cont is None or not results:
                 break
             sroffset = int(cont)
-        return sorted(demos)
+        # Filter out removed pre-rework / deleted Calamity demo GIFs
+        removed_demos = {
+            "Alpha_Virus_(demo).gif",
+            "Asteroid_Staff_(demo).gif",
+            "Crimsaber_(demo).gif",
+            "Disseminator_(demo).gif",
+            "Divine_Retribution_(demo).gif",
+            "Exo_Gladius_(demo).gif",
+            "Hadopelagic_Echo_(demo).gif",
+            "Holiday_Halberd_(demo).gif",
+            "Nychthemeron_(demo).gif",
+            "Stratus_Sphere_(demo).gif",
+            "Sylvan_Slasher_(demo).gif",
+            "Triploon_(demo).gif",
+            "Wrath_of_the_Ancients_(demo).gif",
+        }
+        return sorted(d for d in demos if d not in removed_demos)
 
 
 # ---------------------------------------------------------------------------
@@ -533,7 +550,28 @@ def expand_inline_templates(text: str) -> str:
         if name in ("color", "c"):
             return pos[0] if pos else ""
         if name == "key":
-            return pos[0].upper() if pos else ""
+            kmap = {
+                "open": "Right Click",
+                "use": "Left Click",
+                "jump": "Space",
+                "up": "Up",
+                "down": "Down",
+                "left": "Left",
+                "right": "Right",
+                "grapple": "Grapple",
+                "mount": "Mount",
+                "heal": "Quick Heal",
+                "mana": "Quick Mana",
+                "buff": "Quick Buff",
+                "inv": "Inventory",
+                "map": "Map",
+                "smart": "Smart Cursor",
+                "shift": "Shift",
+            }
+            if pos:
+                raw_k = pos[0].strip().lower()
+                return kmap.get(raw_k, pos[0].strip().title())
+            return ""
         if name == "item":
             if kv.get("mode") == "image":
                 return ""
@@ -570,7 +608,15 @@ def expand_inline_templates(text: str) -> str:
             if name == "nbsp":
                 return " "
             return ""
-        if name in ("chance", "percent"):
+        if name in ("chance", "f2p"):
+            if len(pos) >= 2 and re.fullmatch(r"\d+", pos[0]) and re.fullmatch(r"\d+", pos[1]):
+                num, den = int(pos[0]), int(pos[1])
+                if den > 0:
+                    pct = (num / den) * 100.0
+                    pct_s = f"{pct:.2f}".rstrip("0").rstrip(".")
+                    return f"{num}/{den} ({pct_s}%)"
+            return pos[0] if pos else ""
+        if name == "percent":
             return pos[0] if pos else ""
         if name in ("buff", "debuff", "npc", "boss"):
             return pos[0] if pos else ""
@@ -968,7 +1014,7 @@ def parse_item_infoboxes_on_page(
         pick_req = strip_wikitext(kv.get("pickreq") or "")
         axe = strip_wikitext(kv.get("axe") or "")
         hammer = strip_wikitext(kv.get("hammer") or "")
-        fish = strip_wikitext(kv.get("fishing") or "")
+        fish = strip_wikitext(kv.get("fish") or kv.get("fishing") or "")
         bait = strip_wikitext(kv.get("bait") or "")
         tspd = parse_first_int(kv.get("toolspeed") or "")
         rng = parse_first_int(kv.get("bonus") or "")
@@ -1020,6 +1066,8 @@ def parse_item_infoboxes_on_page(
                 st["trueMelee"] = 1
             if crit is not None and crit >= 0:
                 st["crit"] = crit
+            elif dmg and dmg > 0 and cls != "Summon":
+                st["crit"] = 4
             if spd and spd > 0:
                 st["spd"] = spd
             if kb is not None:
@@ -1174,7 +1222,7 @@ def parse_drop_npc(raw_npc: str) -> tuple[str, str]:
         return ("", "")
     s = html.unescape(raw_npc)
     # Extract link= targets inside File: icons (e.g. (Post-[[File:Astrum Aureus map.png|20px|link=Astrum Aureus]]) -> (Post-Astrum Aureus))
-    s = re.sub(r"\[\[(?:File|Image):[^|\]]+\|[^|\]]*link=([^|\]]+)[^\]]*\]\]", r"\1", s, flags=re.I)
+    s = re.sub(r"\[\[(?:File|Image):[^\]]*\|link=([^|\]]+)[^\]]*\]\]", r"\1", s, flags=re.I)
     parts = RE_BR.split(s, maxsplit=1)
     main_part = strip_wikitext(parts[0]).strip()
     note_part = strip_wikitext(parts[1]).strip("() ") if len(parts) > 1 else ""
@@ -1359,7 +1407,9 @@ def parse_lore_items_page(wikitext: str) -> list[dict]:
             m_rare = re.search(r"\{\{rare\|([^}|]+)", row, re.I)
             rare = parse_rarity(m_rare.group(1), set()) if m_rare else (12 if cur_hm == 2 else (4 if cur_hm == 1 else 1))
             cells = [c.strip() for c in re.split(r"\|\|", row)]
-            source = strip_wikitext(cells[3]) if len(cells) >= 4 else "Boss first-kill drop"
+            source = strip_wikitext(cells[3]) if len(cells) >= 4 else ""
+            if not source or re.fullmatch(r"\d+", source):
+                source = f"Dropped by {item_name.replace(' (Lore)', '')} on first defeat (or crafted from Trophy)."
             out.append({
                 "name": item_name,
                 "mod": "calamity",
@@ -1411,31 +1461,93 @@ def parse_npc_inventories(pages: dict[str, str]) -> dict[str, list[dict]]:
     return shops
 
 
-def parse_npc_infobox_page(page_title: str, wikitext: str) -> dict | None:
+def _is_vcmm_music_box(name: str) -> bool:
+    low = name.lower()
+    if "(vcmm)" in low:
+        return True
+    if low in ("music box (hardmode interlude)", "music box (false epilogue)"):
+        return True
+    if low.startswith("music box (workshop - tier "):
+        return True
+    return False
+
+
+def _merge_worm_stat(vals: list[str]) -> str:
+    clean = [v for v in vals if v]
+    if not clean:
+        return ""
+    if len(set(clean)) == 1:
+        return clean[0]
+    return " / ".join(dict.fromkeys(clean))
+
+
+def parse_npc_infobox_page(page_title: str, wikitext: str) -> list[dict]:
     tmpls = extract_templates(wikitext, {"npc infobox"})
     if not tmpls:
-        return None
-    _tn, kv, _pos = tmpls[0]
-    name = strip_wikitext(kv.get("name") or page_title) or page_title
-    img = extract_image_from_infobox(kv, name, set())
-    return {
-        "page": page_title,
-        "name": name,
-        "type": strip_wikitext(kv.get("type") or ""),
-        "type2": strip_wikitext(kv.get("type2") or ""),
-        "environment": strip_wikitext(kv.get("environment") or ""),
-        "environment2": strip_wikitext(kv.get("environment2") or ""),
-        "life": strip_wikitext(kv.get("life") or ""),
-        "damage": strip_wikitext(kv.get("damage") or ""),
-        "defense": strip_wikitext(kv.get("defense") or ""),
-        "dr": strip_wikitext(kv.get("dr") or ""),
-        "knockback": strip_wikitext(kv.get("knockback") or ""),
-        "banner": strip_wikitext(kv.get("banner") or ""),
-        "bannername": strip_wikitext(kv.get("bannername") or ""),
-        "hardmode": (kv.get("hardmode") or "").strip().lower(),
-        "postml": (kv.get("postml") or "").strip().lower(),
-        "img": img,
-    }
+        return []
+    out: list[dict] = []
+    # Check if this page represents a single worm (Head/Body/Tail) vs multiple distinct NPCs (e.g. Crawlers, Blight Slimes, Scryllar)
+    parsed_boxes: list[tuple[str, dict]] = []
+    for _tn, kv, _pos in tmpls:
+        raw_name = strip_wikitext(kv.get("name") or page_title).strip() or page_title
+        parsed_boxes.append((raw_name, kv))
+
+    def _build_rec(name: str, kv: dict, life_ovr: str = "", dmg_ovr: str = "", def_ovr: str = "", kb_ovr: str = "", dr_ovr: str = "") -> dict:
+        img = extract_image_from_infobox(kv, name, set())
+        kb_val = (kb_ovr or strip_wikitext(kv.get("knockback") or "")).strip()
+        if kb_val and re.fullmatch(r"-?\d+(?:\.\d+)?", kb_val):
+            kb_val = f"{kb_val}%"
+        return {
+            "page": page_title,
+            "name": name,
+            "type": strip_wikitext(kv.get("type") or ""),
+            "type2": strip_wikitext(kv.get("type2") or ""),
+            "environment": strip_wikitext(kv.get("environment") or ""),
+            "environment2": strip_wikitext(kv.get("environment2") or ""),
+            "life": (life_ovr or strip_wikitext(kv.get("life") or "")).strip(),
+            "damage": (dmg_ovr or strip_wikitext(kv.get("damage") or "")).strip(),
+            "defense": (def_ovr or strip_wikitext(kv.get("defense") or "")).strip(),
+            "dr": (dr_ovr or strip_wikitext(kv.get("dr") or "")).strip(),
+            "knockback": kb_val,
+            "banner": strip_wikitext(kv.get("banner") or ""),
+            "bannername": strip_wikitext(kv.get("bannername") or ""),
+            "hardmode": (kv.get("hardmode") or "").strip().lower(),
+            "postml": (kv.get("postml") or "").strip().lower(),
+            "img": img,
+        }
+
+    if len(parsed_boxes) == 1:
+        nm, kv = parsed_boxes[0]
+        return [_build_rec(nm, kv)]
+
+    # Group by canonical name without trailing Head/Body/Tail so worms merge cleanly
+    groups: dict[str, list[tuple[str, dict]]] = {}
+    for nm, kv in parsed_boxes:
+        base_nm = re.sub(r"\s*\((?:head|body|tail)\)$", "", nm, flags=re.I).strip()
+        base_nm = re.sub(r"\s+(?:head|body|tail)$", "", base_nm, flags=re.I).strip()
+        # Normalize page-title match if segment variant
+        is_seg = base_nm.lower() != nm.lower()
+        key = base_nm.lower() if is_seg else nm.lower()
+        groups.setdefault(key, []).append((base_nm if is_seg else nm, kv))
+
+    for _key, items in groups.items():
+        if len(items) == 1:
+            nm, kv = items[0]
+            out.append(_build_rec(nm, kv))
+        else:
+            # Prefer Head / first entry for life, sprite, banner; merge dmg/def/dr across segments
+            primary_nm, primary_kv = items[0]
+            for cand_nm, cand_kv in items:
+                if "head" in (cand_kv.get("name") or "").lower():
+                    primary_nm, primary_kv = cand_nm, cand_kv
+                    break
+            life_v = strip_wikitext(primary_kv.get("life") or "") or _merge_worm_stat([strip_wikitext(k.get("life") or "") for _, k in items])
+            dmg_v = strip_wikitext(primary_kv.get("damage") or "") or _merge_worm_stat([strip_wikitext(k.get("damage") or "") for _, k in items])
+            def_v = strip_wikitext(primary_kv.get("defense") or "") or _merge_worm_stat([strip_wikitext(k.get("defense") or "") for _, k in items])
+            kb_v = strip_wikitext(primary_kv.get("knockback") or "") or _merge_worm_stat([strip_wikitext(k.get("knockback") or "") for _, k in items])
+            dr_v = strip_wikitext(primary_kv.get("dr") or "") or _merge_worm_stat([strip_wikitext(k.get("dr") or "") for _, k in items])
+            out.append(_build_rec(primary_nm, primary_kv, life_v, dmg_v, def_v, kb_v, dr_v))
+    return out
 
 
 def parse_buff_infobox_page(page_title: str, wikitext: str) -> dict | None:
@@ -1558,7 +1670,7 @@ def main() -> None:
     vanilla_rework_items: dict[str, dict] = {}
 
     for title in sorted(item_pages):
-        if title.lower() in HARD_BLACKLIST_LOWER:
+        if title.lower() in HARD_BLACKLIST_LOWER or _is_vcmm_music_box(title):
             continue
         wt = wikitext_map.get(title, "")
         if not wt:
@@ -1575,6 +1687,8 @@ def main() -> None:
         if aset_meta and aset_meta["pieces"]:
             parsed_armor_sets[aset_meta["name"]] = aset_meta
         for it in page_items:
+            if _is_vcmm_music_box(it["name"]):
+                continue
             if title in vanilla_rework_pages:
                 vanilla_rework_items[it["name"]] = it
             else:
@@ -1647,7 +1761,7 @@ def main() -> None:
         print(f"  Resolving {len(candidate_missing)} extra candidate items via redirect-following batch fetch...")
         extra_wt, extra_redirs = client.fetch_revisions(list(candidate_missing.keys()), resolve_redirects=True)
         for cand_name, meta in sorted(candidate_missing.items()):
-            if cand_name.lower() in known_lower or cand_name.lower() in HARD_BLACKLIST_LOWER:
+            if cand_name.lower() in known_lower or cand_name.lower() in HARD_BLACKLIST_LOWER or _is_vcmm_music_box(cand_name):
                 continue
             target_page = extra_redirs.get(cand_name, cand_name)
             if target_page in excluded_pages:
@@ -1748,8 +1862,8 @@ def main() -> None:
         wt = wikitext_map.get(title, "")
         if not wt or re.match(r"^\s*#redirect\b", wt, re.I) or re.search(r"\{\{\s*historical content\b", wt, re.I):
             continue
-        rec = parse_npc_infobox_page(title, wt)
-        if rec:
+        recs = parse_npc_infobox_page(title, wt)
+        for rec in recs:
             rec["isEnemyCat"] = title in cat_flags["enemies"]
             rec["isCritterCat"] = title in cat_flags["critters"]
             rec["isBossCat"] = title in cat_flags["bosses"]
