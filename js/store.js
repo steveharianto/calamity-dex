@@ -291,7 +291,7 @@
     {
       id: "combat",
       label: "Combat & Mechanics",
-      ids: ["calamity-modes", "rogue-stealth", "modifiers", "mechanics"],
+      ids: ["tier-list", "calamity-modes", "rogue-stealth", "modifiers", "mechanics"],
     },
     {
       id: "world",
@@ -402,6 +402,7 @@
     "calamity-modes",
     "rogue-stealth",
     "arsenal-abyss",
+    "tier-list",
     "vanilla-changes",
     "combat-mechanics",
     "wiki-encyclopedia",
@@ -502,6 +503,14 @@
       icon: "⚙",
       color: "var(--r-da)",
       sub: "6 Bio-center Labs (8,200 cells), 4-layer Abyss survival & persistent 28-upgrade checklist",
+    },
+    {
+      id: "tier-list",
+      name: "Weapon Tier List (All Classes × 19 Stages)",
+      short: "Weapon Tier List",
+      icon: "🏆",
+      color: "var(--gold)",
+      sub: "All 1,156 weapons ranked S–D across all 6 classes and 19 progression stages (lazy)",
     },
     {
       id: "vanilla-changes",
@@ -2522,6 +2531,22 @@
           "enchantment",
           "enchantments",
           "exhume",
+        ],
+      },
+      {
+        id: "tier-list",
+        keywords: [
+          "tier",
+          "tier list",
+          "weapon tier",
+          "weapons tier",
+          "ranking",
+          "rankings",
+          "best weapon",
+          "best weapons",
+          "meta",
+          "s tier",
+          "bis",
         ],
       },
       {
