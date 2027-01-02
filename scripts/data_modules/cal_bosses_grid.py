@@ -1539,6 +1539,7 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "King Slime": {
         "order": 1,
         "bcValue": 1.0,
+        "hpCal": "4,200 Rev / 5,355 Death",
         "addedDrops": ["King Slime (Lore)", "Crown Jewel", "Gel (72–100)"],
         "loreItem": "King Slime (Lore)",
         "summonChange": "Slime Crown is now non-consumable.",
@@ -1548,6 +1549,7 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Eye of Cthulhu": {
         "order": 4,
         "bcValue": 2.0,
+        "hpCal": "5,460 Rev / 6,961 Death",
         "addedDrops": ["The Eye of Cthulhu (Lore)", "Deathstare Rod", "Teardrop Cleaver"],
         "loreItem": "The Eye of Cthulhu (Lore)",
         "summonChange": "Suspicious Looking Eye is now non-consumable.",
@@ -1557,6 +1559,7 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Eater of Worlds": {
         "order": 6,
         "bcValue": 3.0,
+        "hpCal": "18,816 Rev / 22,007 Death",
         "addedDrops": ["The Eater of Worlds (Lore)", "The Corruption (Lore)"],
         "loreItem": ["The Eater of Worlds (Lore)", "The Corruption (Lore)"],
         "summonChange": "Worm Food is now non-consumable.",
@@ -1566,6 +1569,7 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Brain of Cthulhu": {
         "order": 7,
         "bcValue": 3.0,
+        "hpCal": "4,144 Rev / 5,283 Death",
         "addedDrops": ["The Brain of Cthulhu (Lore)", "The Crimson (Lore)"],
         "loreItem": ["The Brain of Cthulhu (Lore)", "The Crimson (Lore)"],
         "summonChange": "Bloody Spine is now non-consumable.",
@@ -1584,6 +1588,8 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Queen Bee": {
         "order": 11,
         "bcValue": 4.0,
+        "hpCal": "8,568 Rev / 10,924 Death",
+        "dr": "5%",
         "addedDrops": ["Queen Bee (Lore)", "Hardened Honeycomb", "The Bee"],
         "loreItem": "Queen Bee (Lore)",
         "summonChange": "Abeemination is now non-consumable.",
@@ -1593,6 +1599,7 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Skeletron": {
         "order": 12,
         "bcValue": 5.0,
+        "dr": "5% (99.99% Rev+ while hands live)",
         "addedDrops": ["Skeletron (Lore)", "Bone (70–100)"],
         "loreItem": "Skeletron (Lore)",
         "summonChange": "None (defeat Old Man curse at night).",
@@ -1602,6 +1609,8 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Deerclops": {
         "order": 13,
         "bcValue": 6.0,
+        "hpCal": "16,660 Rev / 21,240 Death",
+        "dr": "5%",
         "addedDrops": [],
         "loreItem": None,
         "summonChange": "Deer Thing is now non-consumable.",
@@ -1611,6 +1620,7 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Wall of Flesh": {
         "order": 15,
         "bcValue": 7.0,
+        "hpCal": "22,400 Rev / 28,560 Death",
         "addedDrops": [
             "The Wall of Flesh (Lore)", "Hermit's Box of One Hundred Medicines",
             "Corruption Key", "Crimson Key", "Carnage", "Black Hawk Remote",
@@ -1646,6 +1656,7 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Queen Slime": {
         "order": 18,
         "bcValue": 8.0,
+        "hpCal": "51,840 Rev / 66,096 Death",
         "addedDrops": ["Queen Slime (Lore)", "Soul of Light", "Hallowed Key"],
         "loreItem": "Queen Slime (Lore)",
         "summonChange": "Gelatin Crystal is now non-consumable.",
@@ -1655,6 +1666,8 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "The Twins": {
         "order": 20,
         "bcValue": 9.0,
+        "hpCal": "86,850 Rev / 110,733 Death",
+        "dr": "20%",
         "addedDrops": ["The Twins (Lore)", "The Mechanical Trio (Lore)", "Arbalest"],
         "loreItem": ["The Twins (Lore)", "The Mechanical Trio (Lore)"],
         "summonChange": "Mechanical Eye is now non-consumable.",
@@ -1666,6 +1679,8 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "The Destroyer": {
         "order": 22,
         "bcValue": 10.0,
+        "hpCal": "150,000 Rev / 191,250 Death",
+        "dr": "10%–35% (50% pierce resist)",
         "addedDrops": ["The Destroyer (Lore)", "The Mechanical Trio (Lore)"],
         "loreItem": ["The Destroyer (Lore)", "The Mechanical Trio (Lore)"],
         "summonChange": "Mechanical Worm is now non-consumable.",
@@ -1677,6 +1692,8 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Skeletron Prime": {
         "order": 24,
         "bcValue": 11.0,
+        "hpCal": "60,900 Rev / 91,035 Death",
+        "dr": "20%",
         "addedDrops": ["Skeletron Prime (Lore)", "The Mechanical Trio (Lore)"],
         "loreItem": ["Skeletron Prime (Lore)", "The Mechanical Trio (Lore)"],
         "summonChange": "Mechanical Skull is now non-consumable.",
@@ -1705,6 +1722,8 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Plantera": {
         "order": 28,
         "bcValue": 12.0,
+        "hpCal": "119,700 Rev / 152,617 Death",
+        "dr": "15%",
         "addedDrops": ["Plantera (Lore)", "Jungle Key", "Living Shard", "Bloom Stone", "Blossom Flux"],
         "loreItem": "Plantera (Lore)",
         "summonChange": "New non-consumable summon: Portabulb (20 Vernal Soil + 3 Living Shard + 5 Essence of Sunlight @ Anvil). Bulbs also spawn pre-Mech.",
@@ -1714,6 +1733,8 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Golem": {
         "order": 32,
         "bcValue": 13.0,
+        "hpCal": "142,500 Rev / 181,683 Death",
+        "dr": "25%",
         "addedDrops": ["Golem (Lore)", "Picksaw (1st kill 100%)", "Essence of Sunlight", "Aegis Blade"],
         "loreItem": "Golem (Lore)",
         "summonChange": "Lihzahrd Power Cell usable from start of Hardmode (remains consumable).",
@@ -1777,6 +1798,8 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Duke Fishron": {
         "order": 39,
         "bcValue": 14.0,
+        "hpCal": "179,400 Rev / 228,735 Death",
+        "dr": "15%",
         "addedDrops": ["Duke Fishron (Lore)", "Duke's Decapitator", "Briny Baron"],
         "loreItem": "Duke Fishron (Lore)",
         "summonChange": "Truffle Worm remains consumable; sold by Sea King for 25g in Hardmode (3 also found in Mushroom Shrine).",
@@ -1786,6 +1809,8 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Empress of Light": {
         "order": 41,
         "bcValue": 15.0,
+        "hpCal": "166,600 Rev / 212,415 Death",
+        "dr": "15% (57.5% sun dance)",
         "addedDrops": ["Empress of Light (Lore)", "Terraprisma (drops anytime!)"],
         "loreItem": "Empress of Light (Lore)",
         "summonChange": "Prismatic Lacewing spawns from start of Hardmode; sold by Zoologist (5g at 40% Bestiary).",
@@ -1804,6 +1829,8 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Lunatic Cultist": {
         "order": 44,
         "bcValue": 17.0,
+        "hpCal": "144,000 Rev / 183,600 Death",
+        "dr": "15%",
         "addedDrops": ["Prelude (Lore)"],
         "loreItem": "Prelude (Lore)",
         "summonChange": "Also summonable early via non-consumable Eidolon Tablet (dropped by Eidolist in Abyss).",
@@ -1849,6 +1876,8 @@ VANILLA_BOSS_OVERRIDES: dict[str, dict] = {
     "Moon Lord": {
         "order": 50,
         "bcValue": 18.0,
+        "hpCal": "336,000 Rev / 428,400 Death",
+        "dr": "15%",
         "addedDrops": ["Requiem (Lore)", "Celestial Onion", "Utensil Poker"],
         "loreItem": "Requiem (Lore)",
         "summonChange": "Celestial Sigil is now non-consumable.",
