@@ -185,6 +185,16 @@
   function getMatToggleEl() {
     return el.matToggleBtn || document.getElementById("matToggleBtn");
   }
+  function getDedicatedToggleEl() {
+    return el.dedicatedToggleBtn || document.getElementById("dedicatedToggleBtn");
+  }
+  function syncDedicatedToggleBtn() {
+    const btn = getDedicatedToggleEl();
+    if (!btn) return;
+    const on = Boolean(state.dedicatedOnly);
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", String(on));
+  }
   function getSubFiltersEl() {
     return el.subFilters || document.getElementById("subFilters");
   }
@@ -477,6 +487,7 @@
     const on = Boolean(state.matOnly);
     btn.classList.toggle("active", on);
     btn.setAttribute("aria-pressed", String(on));
+    syncDedicatedToggleBtn();
   }
 
   function syncSrcSelect() {
@@ -2167,8 +2178,24 @@
     }
 
     el.detailBody.innerHTML =
-      heroHtml + calBossCardHtml + spawnHtml + partsHtml + renderResistancesHtml(boss) + dropsHtml + progBarHtml;
+      heroHtml + calBossCardHtml + spawnHtml + partsHtml + renderResistancesHtml(boss) + dropsHtml + `<div id="bossGuideLazySlot"></div>` + progBarHtml;
     el.detailBody.scrollTop = 0;
+
+    if (typeof CD.loadChunk === "function") {
+      const targetBossName = boss.name;
+      CD.loadChunk("boss-guides", "bossGuides").then((bg) => {
+        const slot = document.getElementById("bossGuideLazySlot");
+        if (!slot || !bg || state.selected?.kind !== "boss" || state.selected?.data?.name !== targetBossName) return;
+        const low = targetBossName.toLowerCase();
+        const g = (bg.guides || []).find((x) => {
+          const bl = (x.boss || "").toLowerCase();
+          return bl === low || low.includes(bl) || bl.includes(low);
+        });
+        if (!g) return;
+        const listSec = (lbl, arr) => arr && arr.length ? `<div style="margin-top:8px;"><strong>${lbl}</strong><ul class="spawn-list">${arr.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : "";
+        slot.innerHTML = `<div class="section"><div class="section-head"><span class="section-title">Strategy Guide (${esc(g.boss)})</span></div><div class="card">${g.overview ? `<p style="margin:0 0 6px;font-size:13px;">${esc(g.overview)}</p>` : ""}${listSec("Arena", g.arena)}${listSec("Preparation", g.preparation)}${listSec("Phases & Attacks", g.phases)}${listSec("Tips", g.tips)}</div></div>`;
+      }).catch(() => {});
+    }
   }
 
   // Town NPC detail view (45 NPCs & pets)
@@ -2423,8 +2450,22 @@
       `
       : "";
 
-    el.detailBody.innerHTML = heroHtml + unlockHtml + calSvcHtml + prefsHtml + calShopHtml + shopHtml + dropsHtml;
+    const npcNamesHtml = Array.isArray(npc.possibleNames) && npc.possibleNames.length
+      ? `<div class="section"><div class="section-head"><span class="section-title">Possible Names (${npc.possibleNames.length})</span></div><div class="card"><div class="chip-wrap">${npc.possibleNames.map((n) => `<span class="chip">${esc(n)}</span>`).join("")}</div></div></div>`
+      : "";
+    el.detailBody.innerHTML = heroHtml + unlockHtml + calSvcHtml + prefsHtml + calShopHtml + shopHtml + dropsHtml + npcNamesHtml + `<div id="npcQuotesLazySlot"></div>`;
     el.detailBody.scrollTop = 0;
+
+    if (typeof CD.loadChunk === "function") {
+      const targetNpc = npc.name;
+      CD.loadChunk("lore-dialogue", "loreDialogue").then((ld) => {
+        const slot = document.getElementById("npcQuotesLazySlot");
+        if (!slot || !ld || state.selected?.kind !== "npc" || state.selected?.data?.name !== targetNpc) return;
+        const quotes = ld.npcQuotes?.[targetNpc];
+        if (!quotes || !quotes.length) return;
+        slot.innerHTML = `<div class="section"><details class="card"><summary style="cursor:pointer;font-weight:700;">Quotes (${quotes.length})</summary><ul class="spawn-list" style="margin-top:8px;">${quotes.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></details></div>`;
+      }).catch(() => {});
+    }
 
     const shopFilterInput = document.getElementById("npcShopFilterInput");
     if (shopFilterInput) {
@@ -3881,8 +3922,20 @@
       </div>
     `;
 
-    el.detailBody.innerHTML = heroHtml + whereHtml + dropsHtml;
+    const enemyResHtml = (en.dr ? `<div class="section"><div class="section-head"><span class="section-title">Calamity Damage Reduction</span></div><div class="card"><strong>DR:</strong> ${esc(en.dr)}</div></div>` : "") + renderResistancesHtml(en);
+    el.detailBody.innerHTML = heroHtml + `<div id="enemyBestiaryLazySlot"></div>` + whereHtml + enemyResHtml + dropsHtml;
     el.detailBody.scrollTop = 0;
+
+    if (typeof CD.loadChunk === "function") {
+      const targetEn = en.name;
+      CD.loadChunk("lore-dialogue", "loreDialogue").then((ld) => {
+        const slot = document.getElementById("enemyBestiaryLazySlot");
+        if (!slot || !ld || state.selected?.kind !== "enemy" || state.selected?.data?.name !== targetEn) return;
+        const flavor = ld.bestiaryFlavor?.[targetEn];
+        if (!flavor) return;
+        slot.innerHTML = `<div class="section"><div class="section-head"><span class="section-title">Bestiary Entry</span></div><div class="card" style="font-style:italic;font-size:13px;line-height:1.5;">${esc(flavor)}</div></div>`;
+      }).catch(() => {});
+    }
   }
 
   // Wings, Tracers, Hooks & Mounts Comparison Table
@@ -4142,6 +4195,22 @@
 
     renderBody();
     el.detailBody.scrollTop = 0;
+
+    if (typeof CD.loadChunk === "function") {
+      const extSlot = document.createElement("div");
+      extSlot.id = "mobExtendedLazySlot";
+      el.detailBody.appendChild(extSlot);
+      CD.loadChunk("mobility-extended", "mobilityExtended").then((mx) => {
+        const slot = document.getElementById("mobExtendedLazySlot");
+        if (!slot || !mx) return;
+        const tbl = (title, cols, rows) =>
+          `<div class="section"><div class="section-head"><span class="section-title">${title}</span></div><div class="card"><table class="data-table"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`;
+        slot.innerHTML =
+          tbl(`Dashes (${(mx.dashes || []).length})`, ["Item / Mechanic", "Category", "Details"], (mx.dashes || []).map((d) => [d.name, d.category, d.details])) +
+          tbl(`Boots &amp; Movement Accessories (${(mx.boots || []).length})`, ["Item", "Mod", "Effects"], (mx.boots || []).map((b) => [b.name, b.mod, b.fx])) +
+          tbl(`Minecarts (${(mx.minecarts || []).length})`, ["Minecart", "Mod", "Notes"], (mx.minecarts || []).map((m) => [m.name, m.mod, m.notes]));
+      }).catch(() => {});
+    }
   }
 
   // Item detail view helpers
@@ -5101,6 +5170,51 @@
         renderDetail({ preserveScroll: true });
       });
     }
+
+    // Phase 6 lazy item enrichers (Lore text / Draedon's Log / Vanilla Balance details / Immunities)
+    const immList = item.st?.immunities;
+    if (Array.isArray(immList) && immList.length) {
+      const immEl = document.createElement("div");
+      immEl.className = "section";
+      immEl.innerHTML = `<div class="section-head"><span class="section-title">Debuff Immunities Granted (${immList.length})</span></div><div class="card"><div class="chip-wrap">${immList.map((d) => `<span class="chip">${esc(d)}</span>`).join("")}</div></div>`;
+      el.detailBody.appendChild(immEl);
+    }
+    if (typeof CD.loadChunk === "function") {
+      const itemNameNow = item.name;
+      if (item.lore || item.wikiPage === "Draedon's_Logs") {
+        const slot = document.createElement("div");
+        slot.id = "itemLoreLazySlot";
+        el.detailBody.appendChild(slot);
+        CD.loadChunk("lore-dialogue", "loreDialogue").then((ld) => {
+          const s = document.getElementById("itemLoreLazySlot");
+          if (!s || !ld || state.selected?.kind !== "item" || state.selected?.data?.name !== itemNameNow) return;
+          if (item.lore) {
+            const found = (ld.loreItems || []).find((x) => x.item.toLowerCase() === itemNameNow.toLowerCase());
+            if (found) s.innerHTML = `<div class="section"><div class="section-head"><span class="section-title">Full Lore Text</span></div><div class="card" style="font-style:italic;line-height:1.55;">${esc(found.text)}</div></div>`;
+          } else {
+            const lg = (ld.draedonLogs || []).find((x) => x.item.toLowerCase() === itemNameNow.toLowerCase());
+            if (lg) s.innerHTML = `<div class="section"><div class="section-head"><span class="section-title">Log Transcript</span></div><div class="card">${(lg.pages || []).map((p) => `<p style="margin:6px 0;line-height:1.5;">${esc(p)}</p>`).join("")}</div></div>`;
+          }
+        }).catch(() => {});
+      }
+      if (item.id < 10000) {
+        const slot = document.createElement("div");
+        slot.id = "itemBalanceLazySlot";
+        el.detailBody.appendChild(slot);
+        CD.loadChunk("vanilla-changes", "vanillaChanges").then((vc) => {
+          const s = document.getElementById("itemBalanceLazySlot");
+          if (!s || !vc || state.selected?.kind !== "item" || state.selected?.data?.name !== itemNameNow) return;
+          const low = itemNameNow.toLowerCase();
+          const lines = [];
+          for (const w of vc.weaponBalance || []) if (w.item.toLowerCase() === low) lines.push(...(w.changes || []));
+          for (const t of vc.toolBalance || []) if (t.item.toLowerCase() === low) lines.push(...(t.changes || []));
+          for (const dr of vc.dropChanges || []) if (dr.item.toLowerCase() === low) lines.push(dr.changes);
+          if (lines.length) {
+            s.innerHTML = `<div class="section"><div class="section-head"><span class="section-title">Calamity v2.2.4 Balance Details</span></div><div class="card"><ul class="spawn-list">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></div></div>`;
+          }
+        }).catch(() => {});
+      }
+    }
   }
 
   function getScopeOfCat(cat) {
@@ -5329,6 +5443,15 @@
       matBtnEl.addEventListener("click", () => {
         state.matOnly = !state.matOnly;
         syncMatToggleBtn();
+        applyFilters();
+      });
+    }
+
+    const dedBtnEl = getDedicatedToggleEl();
+    if (dedBtnEl) {
+      dedBtnEl.addEventListener("click", () => {
+        state.dedicatedOnly = !state.dedicatedOnly;
+        syncDedicatedToggleBtn();
         applyFilters();
       });
     }

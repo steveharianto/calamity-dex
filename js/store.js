@@ -402,6 +402,10 @@
     "calamity-modes",
     "rogue-stealth",
     "arsenal-abyss",
+    "vanilla-changes",
+    "combat-mechanics",
+    "wiki-encyclopedia",
+    "lore-archive",
   ]);
 
   const shimmerRecipeTotal = ITEMS.reduce(
@@ -498,6 +502,38 @@
       icon: "⚙",
       color: "var(--r-da)",
       sub: "6 Bio-center Labs (8,200 cells), 4-layer Abyss survival & persistent 28-upgrade checklist",
+    },
+    {
+      id: "vanilla-changes",
+      name: "Vanilla Balance, Tool Nerfs & Shimmer Exceptions",
+      short: "Vanilla Changes",
+      icon: "⚖",
+      color: "var(--gold)",
+      sub: "316 weapon balance, 93 tool balance, 71 drops, 102 Shimmer exceptions & 84 enemy DR (lazy)",
+    },
+    {
+      id: "combat-mechanics",
+      name: "Cooldown Rack, Dodge, Lifesteal & HUD Mechanics",
+      short: "Combat & Cooldowns",
+      icon: "🛡",
+      color: "var(--cal)",
+      sub: "64 Cooldowns, Dodge, Death Prevention, Lifesteal (36 items), Pierce Resist, Aggro & Rarity (lazy)",
+    },
+    {
+      id: "wiki-encyclopedia",
+      name: "Config, Secret Seeds, OST, Controls & Dedicated",
+      short: "Config, Seeds & OST",
+      icon: "♪",
+      color: "var(--accent)",
+      sub: "77 Config options, FTW/GFB, 132 OST tracks, 18 keybinds, World Gen, 184 Dedicated & Mods (lazy)",
+    },
+    {
+      id: "lore-archive",
+      name: "Lore Items, Draedon's Logs & Status Messages",
+      short: "Lore & Messages",
+      icon: "📜",
+      color: "var(--r-14)",
+      sub: "54 full Yharim lore texts, 5 Draedon's Logs & 265 world/boss status messages (lazy)",
     },
   ];
 
@@ -1395,6 +1431,7 @@
     srcFilters: $("srcFilters"),
     srcSelect: $("srcSelect"),
     matToggleBtn: $("matToggleBtn"),
+    dedicatedToggleBtn: $("dedicatedToggleBtn"),
     progFilters: $("progFilters"),
     sortSelect: $("sortSelect"),
     resultCount: $("resultCount"),
